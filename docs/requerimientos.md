@@ -1,0 +1,128 @@
+# Tasty Lunch · Portal de pedidos para empresas clientas
+
+Documento de requerimientos (versión 0.1, 2026-12-06). Surge de la entrevista inicial con Rocío Rivera.
+
+## 1. Idea general
+
+Aplicación web privada (no pública, sin datos personales sensibles) para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda para cada día de la semana, y para que el equipo de Tasty consulte, consolide y exporte esos pedidos. Hoy los pedidos se manejan en Excel y WhatsApp; este sistema los reemplaza para el canal "empresa". Se empieza con **una sola empresa clienta**.
+
+## 2. Alcance
+
+**Dentro:** empresas, empleados, menú por fecha, pedido semanal (lunes a viernes), cierre automático, panel Tasty, consolidados, etiquetas, exportación, despliegue con tests y CI.
+
+**Fuera (por ahora):** precios, totales y cobros; emails y notificaciones; restricciones alimentarias y notas por vianda; migración de los Excel actuales (se empieza de cero); dominio propio; pago online.
+
+## 3. Actores
+
+| Actor | Descripción | Acceso |
+|---|---|---|
+| Empleado | Persona de una empresa clienta. | Link de invitación de su empresa. Se identifica con su nombre. |
+| Admin de empresa | Contacto de la empresa clienta. | Usuario y contraseña. |
+| Equipo Tasty | Cualquier integrante de Tasty. Un único rol con todos los permisos. | Usuario y contraseña. |
+
+## 4. Requerimientos funcionales
+
+**Empresas y acceso**
+- RF-01. Tasty crea y edita empresas (nombre, dirección y horario de entrega por defecto).
+- RF-02. Cada empresa tiene un link de invitación con token (`/pedido/<empresa>/<token>`). Tasty o el admin pueden regenerarlo (el anterior deja de funcionar).
+- RF-03. El empleado entra por el link, escribe su nombre la primera vez y el sistema lo recuerda en ese navegador.
+- RF-04. Si el empleado cambia de dispositivo o pierde el acceso, el admin de empresa o Tasty le restablece el acceso (regenera su vínculo).
+- RF-05. Tasty y los admins de empresa se autentican con usuario y contraseña (JWT). Tasty crea los admins y puede restablecer contraseñas a mano.
+- RF-06. El admin de empresa y Tasty pueden dar de baja empleados.
+
+**Menú y fechas de entrega**
+- RF-07. Tasty mantiene un catálogo de platos y guarniciones (activos o inactivos).
+- RF-08. Tasty abre una fecha de entrega para una empresa, con un subconjunto del catálogo disponible ese día.
+- RF-09. Se pueden abrir varias fechas a la vez (por ejemplo, la semana completa) y copiar el menú de otra fecha.
+
+**Pedidos**
+- RF-10. El empleado ve la semana de lunes a viernes y, para cada día abierto, elige **un plato y una guarnición**.
+- RF-11. Una vianda por empleado por día.
+- RF-11b. Cada plato puede tener una **guarnición por defecto**, que se propone al pedirlo y siempre se ofrece en el menú del día. El empleado puede cambiarla por otra del menú o pedir sin guarnición.
+- RF-12. El empleado puede modificar o cancelar su pedido de un día hasta el cierre.
+- RF-13. Pasado el cierre, el empleado solo ve su pedido; los cambios los pide a Tasty por WhatsApp.
+- RF-14. Tasty puede crear, modificar y cancelar pedidos de cualquier empleado en cualquier momento, incluso cerrado el día.
+- RF-15. Estados del pedido: **Confirmado → Entregado**, o **Cancelado**. Tasty marca entregado, individual o masivamente por fecha y empresa.
+- RF-16. El admin de empresa ve el consolidado de los pedidos de su empresa.
+
+**Salidas para Tasty**
+- RF-17. Consolidado de cocina por fecha: unidades de cada plato y guarnición.
+- RF-18. Etiquetas nominales (una por vianda, con empleado y empresa) en Word A4 de 2 columnas, como el formato actual.
+- RF-19. Listado de reparto por empresa y fecha, con dirección y horario.
+- RF-20. Exportación a Excel/CSV de pedidos, filtrable por fecha y empresa.
+
+## 5. Reglas de negocio
+
+- RN-01. El cierre de cada día es a las **17:00, dos días antes** de la entrega. Si ese momento cae en fin de semana o feriado, el cierre se corre al **día hábil anterior a las 17:00**. Ejemplos: miércoles cierra el lunes 17:00; jueves, el martes 17:00; viernes, el miércoles 17:00; lunes y martes cierran el viernes anterior a las 17:00. La hora y los días de anticipación son configurables.
+- RN-09. Los feriados los carga Tasty en una tabla de feriados (sembrada una vez por año). No se puede abrir una fecha de entrega en feriado y los cierres se calculan según RN-01. Tasty puede ajustar a mano el cierre de una fecha puntual.
+- RN-02. Un empleado tiene como máximo un pedido activo por fecha de entrega.
+- RN-03. Solo se pide sobre fechas abiertas por Tasty para la empresa del empleado.
+- RN-04. Solo se pueden elegir platos y guarniciones habilitados para esa fecha.
+- RN-05. Cancelar no borra el pedido: pasa a estado Cancelado y queda en el historial.
+- RN-06. Un empleado dado de baja no puede crear ni modificar pedidos, pero sus pedidos anteriores se conservan.
+- RN-07. Un admin de empresa solo ve datos de su empresa.
+- RN-08. La hora de cierre se evalúa en el servidor, en zona horaria `America/Argentina/Buenos_Aires`.
+
+## 6. Requerimientos no funcionales
+
+- RNF-01. **Costo:** infraestructura de hasta USD 10 por mes.
+- RNF-02. **Simplicidad:** interfaz usable desde el celular, sin instalación, en español.
+- RNF-03. **Seguridad:** HTTPS, contraseñas con Argon2, tokens largos y aleatorios, sin datos personales más allá del nombre.
+- RNF-04. **Persistencia y backups:** base SQLite en disco persistente. Backup automático **diario** (como máximo 36 h entre copias), hecho con la API de backup de SQLite (no copiando el archivo en uso), a un almacenamiento externo S3-compatible, con retención de 30 copias y descarga manual desde el panel de Tasty. Se prueba una restauración antes del piloto.
+- RNF-05. **Calidad:** tests automáticos (unitarios y de API) con pytest en cada push, mediante GitHub Actions. Lint con ruff.
+- RNF-06. **Despliegue:** contenedor Docker, despliegue automático desde la rama principal cuando los tests pasan.
+- RNF-07. **Evolución:** acceso a datos con SQLAlchemy y migraciones con Alembic, para pasar a Postgres sin reescribir.
+- RNF-08. **Disponibilidad:** aceptable para un uso de baja carga (pocas decenas de usuarios).
+
+## 7. Casos de uso principales
+
+1. **Empleado carga su semana:** abre el link, se identifica, ve lunes a viernes, elige plato y guarnición en los días abiertos y confirma.
+2. **Empleado modifica o cancela:** antes del cierre cambia su elección o la cancela.
+3. **Tasty abre la semana:** crea las fechas para una empresa, define el menú de cada día y verifica el cierre.
+4. **Tasty prepara la cocina:** al cierre, descarga el consolidado, las etiquetas y el listado de reparto.
+5. **Tasty corrige fuera de plazo:** carga o cambia un pedido a pedido de un empleado por WhatsApp.
+6. **Tasty marca entregas:** pasa los pedidos del día a Entregado.
+7. **Admin de empresa gestiona su gente:** regenera el link, da de baja empleados y ve el consolidado.
+
+## 8. Modelo de datos preliminar
+
+- `empresa` (id, nombre, direccion, horario_entrega, token_invitacion, activa)
+- `usuario_interno` (id, usuario, password_hash, rol: `tasty` | `admin_empresa`, empresa_id nullable)
+- `empleado` (id, empresa_id, nombre, token_acceso, activo)
+- `plato` (id, nombre, tipo, proteina, guarnicion_default_id nullable, activo)
+- `guarnicion` (id, nombre, tipo, activa)
+- `fecha_entrega` (id, empresa_id, fecha, hora_entrega, cierre_at, cierre_manual): si `cierre_manual` es falso, el cierre se recalcula al cargar o quitar feriados
+- `feriado` (fecha, descripcion)
+- `menu_platos` (fecha_entrega_id, plato_id) y `menu_guarniciones` (fecha_entrega_id, guarnicion_id): opciones habilitadas ese día
+- `pedido` (id, empleado_id, fecha_entrega_id, plato_id, guarnicion_id nullable, estado, creado_at, actualizado_at, creado_por)
+  - Índice único parcial `(empleado_id, fecha_entrega_id)` donde `estado != 'cancelado'`.
+  - `guarnicion_id` es opcional: por defecto se usa la del plato, y el empleado puede cambiarla o pedir sin guarnición.
+
+*Implementado en `app/models.py` y las migraciones de `alembic/versions/`.*
+
+Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarniciones*), que se importa una vez como carga inicial del catálogo.
+
+## 9. Arquitectura y despliegue
+
+- **Backend:** FastAPI, SQLAlchemy, Alembic, pydantic-settings, PyJWT, pwdlib (Argon2), mismo stack que el TP.
+- **Base de datos:** SQLite (un archivo) en disco persistente.
+- **Frontend:** páginas servidas por la misma app, adaptadas a celular.
+- **Hosting:** contenedor en un servicio con disco persistente (Render o Fly.io, a confirmar con precios vigentes). URL del propio servicio, sin dominio propio.
+- **CI/CD:** GitHub Actions (ruff, pytest con cobertura, build de Docker) y despliegue automático.
+- **Documentación de la API:** Swagger en `/docs`, restringido o desactivado en producción.
+
+## 10. Preguntas abiertas
+
+- ~~Q-1~~ Resuelta: cierre 17:00 dos días antes, corrido al día hábil anterior si cae en fin de semana o feriado (RN-01).
+- **Q-2.** Feriados: propuesta incorporada en RN-09, pendiente de confirmar.
+- **Q-3.** Hosting definitivo: Render o Fly.io, según precio y límites vigentes del disco persistente.
+- **Q-4.** Backups: frecuencia resuelta (diaria). Falta elegir destino (Cloudflare R2 o Backblaze B2, ambos con plan gratuito de 10 GB).
+
+## 11. Etapas propuestas
+
+1. **Base:** proyecto, estructura, modelos, migraciones, CI con tests, Docker.
+2. **Núcleo:** empresas, catálogo, fechas y menú, pedidos con reglas de cierre.
+3. **Acceso:** links de empleados, login de Tasty y admins.
+4. **Frontend:** grilla semanal del empleado y panel Tasty.
+5. **Salidas:** consolidado, etiquetas, reparto, exportación.
+6. **Despliegue y cierre:** hosting, backups, prueba piloto con la primera empresa.

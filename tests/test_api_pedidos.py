@@ -1,0 +1,230 @@
+"""Pedidos: la semana del empleado, el cierre y la gestión de Tasty."""
+
+from datetime import datetime
+
+from tests.conftest import token
+
+DESPUES_DEL_CIERRE_DEL_MIERCOLES = datetime(2026, 12, 14, 20, 0)  # lunes 17:00 ART
+
+
+def pedir(client, empleado, fecha_id, **cuerpo):
+    return client.put(f"/api/mi/pedidos/{fecha_id}", json=cuerpo, headers=token(empleado))
+
+
+# ---------------------------------------------------------------- acceso
+
+
+def test_sin_token_o_con_token_invalido(client, base):
+    assert client.get("/api/mi/semana").status_code == 401
+    r = client.get("/api/mi/semana", headers={"X-Empleado-Token": "inventado"})
+    assert r.status_code == 401
+
+
+def test_fecha_de_otra_empresa_no_existe_para_el_empleado(client, base):
+    fe = base.abrir("2026-12-16", empresa=base.otra_empresa)
+    assert pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"]).status_code == 404
+
+
+# ---------------------------------------------------------------- semana
+
+
+def test_semana_de_lunes_a_viernes(client, base):
+    base.abrir("2026-12-14")
+    miercoles = base.abrir("2026-12-16")
+    pedir(client, base.ana, miercoles["id"], plato_id=base.tarta["id"])
+
+    r = client.get("/api/mi/semana?dia=2026-12-17", headers=token(base.ana))
+    assert r.status_code == 200
+    semana = r.json()
+    assert semana["empleado"] == "Ana" and semana["empresa"] == "ACME"
+    dias = semana["dias"]
+    assert [d["fecha"] for d in dias] == [f"2026-12-{d}" for d in range(14, 19)]
+    assert [d["fecha_entrega"] is not None for d in dias] == [True, False, True, False, False]
+    assert [d["abierto"] for d in dias] == [True, False, True, False, False]
+    assert dias[2]["pedido"]["plato"] == "Tarta de verdura"
+    assert dias[0]["pedido"] is None
+
+
+def test_semana_por_defecto_es_la_actual(client, base):
+    dias = client.get("/api/mi/semana", headers=token(base.ana)).json()["dias"]
+    assert dias[0]["fecha"] == "2026-12-07"  # lunes de la semana del jueves 10
+
+
+def test_la_semana_no_muestra_pedidos_cancelados_ni_de_otros(client, base):
+    fe = base.abrir("2026-12-16")
+    pedir(client, base.beto, fe["id"], plato_id=base.tarta["id"])
+    pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"])
+    client.delete(f"/api/mi/pedidos/{fe['id']}", headers=token(base.ana))
+    dias = client.get("/api/mi/semana?dia=2026-12-16", headers=token(base.ana)).json()["dias"]
+    assert dias[2]["pedido"] is None
+
+
+# ---------------------------------------------------------------- guarnición por defecto
+
+
+def test_sin_indicar_guarnicion_se_usa_la_del_plato(client, base):
+    fe = base.abrir("2026-12-16")
+    r = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"])
+    assert r.status_code == 201
+    assert r.json()["guarnicion"] == "Puré de calabaza"
+    assert r.json()["estado"] == "confirmado"
+    assert r.json()["creado_por"] == "empleado"
+
+
+def test_se_puede_cambiar_la_guarnicion(client, base):
+    fe = base.abrir("2026-12-16")
+    r = pedir(
+        client, base.ana, fe["id"], plato_id=base.milanesa["id"], guarnicion_id=base.ensalada["id"]
+    )
+    assert r.json()["guarnicion"] == "Ensalada"
+
+
+def test_se_puede_pedir_sin_guarnicion(client, base):
+    fe = base.abrir("2026-12-16")
+    r = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"], guarnicion_id=None)
+    assert r.json()["guarnicion_id"] is None
+
+
+def test_plato_sin_default_queda_sin_guarnicion(client, base):
+    fe = base.abrir("2026-12-16")
+    assert pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"]).json()["guarnicion"] is None
+
+
+def test_solo_opciones_del_menu_del_dia(client, base):
+    fe = base.abrir("2026-12-16")
+    fuera_de_menu = client.post("/api/platos", json={"nombre": "Bife"}).json()
+    assert pedir(client, base.ana, fe["id"], plato_id=fuera_de_menu["id"]).status_code == 422
+    r = pedir(
+        client, base.ana, fe["id"], plato_id=base.milanesa["id"], guarnicion_id=base.arroz["id"]
+    )
+    assert r.status_code == 422
+
+
+# ---------------------------------------------------------------- modificar, cancelar y cierre
+
+
+def test_volver_a_pedir_modifica_el_mismo_pedido(client, base):
+    fe = base.abrir("2026-12-16")
+    primero = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"]).json()
+    r = pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"])
+    assert r.status_code == 200
+    assert r.json()["id"] == primero["id"]
+    assert r.json()["plato"] == "Tarta de verdura"
+
+
+def test_cancelar_y_volver_a_pedir(client, base):
+    fe = base.abrir("2026-12-16")
+    primero = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"]).json()
+    r = client.delete(f"/api/mi/pedidos/{fe['id']}", headers=token(base.ana))
+    assert r.json()["estado"] == "cancelado"
+    nuevo = pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"])
+    assert nuevo.status_code == 201
+    assert nuevo.json()["id"] != primero["id"]
+
+
+def test_cancelar_sin_pedido(client, base):
+    fe = base.abrir("2026-12-16")
+    assert client.delete(f"/api/mi/pedidos/{fe['id']}", headers=token(base.ana)).status_code == 404
+
+
+def test_despues_del_cierre_el_empleado_no_puede_pedir_ni_cancelar(client, base, reloj):
+    fe = base.abrir("2026-12-16")
+    pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"])
+    reloj.ahora = DESPUES_DEL_CIERRE_DEL_MIERCOLES
+
+    r = pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"])
+    assert r.status_code == 422
+    assert "WhatsApp" in r.json()["detail"]
+    assert client.delete(f"/api/mi/pedidos/{fe['id']}", headers=token(base.ana)).status_code == 422
+    assert pedir(client, base.beto, fe["id"], plato_id=base.tarta["id"]).status_code == 422
+
+
+def test_un_minuto_antes_del_cierre_todavia_se_puede(client, base, reloj):
+    fe = base.abrir("2026-12-16")
+    reloj.ahora = datetime(2026, 12, 14, 19, 59)
+    assert pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"]).status_code == 201
+
+
+# ---------------------------------------------------------------- Tasty
+
+
+def test_tasty_carga_y_cambia_pedidos_despues_del_cierre(client, base, reloj):
+    fe = base.abrir("2026-12-16")
+    reloj.ahora = DESPUES_DEL_CIERRE_DEL_MIERCOLES
+    url = f"/api/fechas/{fe['id']}/pedidos/{base.ana['id']}"
+
+    r = client.put(url, json={"plato_id": base.milanesa["id"]})
+    assert r.status_code == 201
+    assert r.json()["creado_por"] == "tasty"
+    assert r.json()["guarnicion"] == "Puré de calabaza"
+
+    r = client.put(url, json={"plato_id": base.tarta["id"]})
+    assert r.status_code == 200
+    assert client.post(f"/api/pedidos/{r.json()['id']}/cancelar").json()["estado"] == "cancelado"
+
+
+def test_tasty_no_carga_pedido_para_empleado_de_otra_empresa(client, base):
+    fe = base.abrir("2026-12-16")
+    r = client.put(f"/api/fechas/{fe['id']}/pedidos/{base.zoe['id']}", json={"plato_id": 1})
+    assert r.status_code == 422
+
+
+def test_tasty_no_carga_pedido_para_empleado_de_baja(client, base):
+    fe = base.abrir("2026-12-16")
+    client.patch(f"/api/empleados/{base.beto['id']}", json={"activo": False})
+    r = client.put(
+        f"/api/fechas/{fe['id']}/pedidos/{base.beto['id']}", json={"plato_id": base.tarta["id"]}
+    )
+    assert r.status_code == 422
+
+
+def test_entregar_individual_y_transiciones_invalidas(client, base):
+    fe = base.abrir("2026-12-16")
+    pedido = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"]).json()
+
+    r = client.post(f"/api/pedidos/{pedido['id']}/entregar")
+    assert r.json()["estado"] == "entregado"
+    assert client.post(f"/api/pedidos/{pedido['id']}/entregar").status_code == 409
+    assert client.post(f"/api/pedidos/{pedido['id']}/cancelar").status_code == 409
+    # Un pedido entregado no se modifica, ni siquiera por Tasty.
+    r = client.put(
+        f"/api/fechas/{fe['id']}/pedidos/{base.ana['id']}", json={"plato_id": base.tarta["id"]}
+    )
+    assert r.status_code == 409
+
+
+def test_entregar_todos_los_de_una_fecha(client, base):
+    fe = base.abrir("2026-12-16")
+    pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"])
+    pedir(client, base.beto, fe["id"], plato_id=base.tarta["id"])
+    client.delete(f"/api/mi/pedidos/{fe['id']}", headers=token(base.beto))
+
+    assert client.post(f"/api/fechas/{fe['id']}/entregar").json() == {"entregados": 1}
+    estados = {p["empleado"]: p["estado"] for p in client.get("/api/pedidos").json()}
+    assert estados == {"Ana": "entregado", "Beto": "cancelado"}
+
+
+def test_listar_pedidos_con_filtros(client, base):
+    miercoles = base.abrir("2026-12-16")
+    jueves = base.abrir("2026-12-17")
+    otra = base.abrir("2026-12-16", empresa=base.otra_empresa)
+    pedir(client, base.beto, miercoles["id"], plato_id=base.tarta["id"])
+    pedir(client, base.ana, miercoles["id"], plato_id=base.milanesa["id"])
+    pedir(client, base.ana, jueves["id"], plato_id=base.milanesa["id"])
+    pedir(client, base.zoe, otra["id"], plato_id=base.milanesa["id"])
+
+    todos = client.get("/api/pedidos").json()
+    assert len(todos) == 4
+
+    del_miercoles = client.get(
+        f"/api/pedidos?fecha=2026-12-16&empresa_id={base.empresa['id']}"
+    ).json()
+    assert [p["empleado"] for p in del_miercoles] == ["Ana", "Beto"]  # ordenado por nombre
+
+    client.post(f"/api/pedidos/{del_miercoles[0]['id']}/entregar")
+    entregados = client.get("/api/pedidos?estado=entregado").json()
+    assert [(p["empleado"], p["fecha"]) for p in entregados] == [("Ana", "2026-12-16")]
+
+
+def test_pedido_inexistente(client):
+    assert client.post("/api/pedidos/999/entregar").status_code == 404
