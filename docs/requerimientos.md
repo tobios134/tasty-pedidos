@@ -109,7 +109,7 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - **Backend:** FastAPI, SQLAlchemy, Alembic, pydantic-settings, PyJWT, pwdlib (Argon2), mismo stack que el TP.
 - **Base de datos:** SQLite (un archivo) en disco persistente.
 - **Frontend:** páginas HTML, CSS y JavaScript servidas por la misma app, sin paso de compilación. Empleados: celular primero, línea "viandas" de la guía de estilo. Panel de Tasty: computadora primero, línea "marca".
-- **Hosting:** contenedor en un servicio con disco persistente (Render o Fly.io, a confirmar con precios vigentes). URL del propio servicio, sin dominio propio.
+- **Hosting:** contenedor en Fly.io con un volumen persistente (ver 10e). URL del propio servicio, sin dominio propio.
 - **CI/CD:** GitHub Actions (ruff, pytest con cobertura, build de Docker) y despliegue automático.
 - **Documentación de la API:** Swagger en `/docs`, restringido o desactivado en producción.
 
@@ -117,8 +117,8 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 
 - ~~Q-1~~ Resuelta: cierre 17:00 dos días antes, corrido al día hábil anterior si cae en fin de semana o feriado (RN-01).
 - **Q-2.** Feriados: propuesta incorporada en RN-09, pendiente de confirmar.
-- **Q-3.** Hosting definitivo: Render o Fly.io, según precio y límites vigentes del disco persistente.
-- **Q-4.** Backups: frecuencia resuelta (diaria). Falta elegir destino (Cloudflare R2 o Backblaze B2, ambos con plan gratuito de 10 GB).
+- ~~Q-3~~ Resuelta: Fly.io (ver 10e).
+- ~~Q-4~~ Resuelta: copia diaria a Cloudflare R2.
 
 ## 10b. Decisiones de la Etapa 3 (acceso)
 
@@ -142,6 +142,14 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - Etiquetas: mismo formato que el Word modelo de Tasty (A4, márgenes de 0,5", 2 columnas, Calibri 16, una etiqueta por párrafo que no se parte). Cada una lleva nombre y empresa, "F. Elab.: DD/MM/AAAA" y la vianda ("Plato con guarnición"; si el plato ya dice "con" o "relleno", la guarnición va después de una coma). Ordenadas por empresa y nombre; las canceladas no salen. La fecha de elaboración se elige al descargar (por defecto, la de entrega).
 - Hoja de reparto: página imprimible del panel, una hoja por empresa, ordenadas por horario de entrega.
 - Exportación: Excel con hoja "Pedidos" y hoja "Consolidado"; CSV con `;` y BOM para que Excel en español lo abra bien. Rango máximo de un año. El admin de empresa también puede exportar, solo su empresa.
+
+## 10e. Decisiones de la Etapa 6 (despliegue y backups)
+
+- Hosting en Fly.io: una máquina `shared-cpu-1x` de 256 MB siempre prendida en São Paulo y un volumen de 1 GB, unos USD 2,5 por mes. Render quedaba en USD 7,25 o más (plan Starter más disco), porque su plan gratis no admite disco.
+- Una sola máquina, porque SQLite no se comparte entre máquinas. El volumen tiene además instantáneas diarias de Fly.
+- Copias: la app revisa cada hora y copia si la última tiene 24 h o más (API de backup de SQLite, gzip, R2, 30 copias). El panel avisa si pasan más de 36 h. En producción la app no arranca con copias automáticas y sin credenciales de R2.
+- Restauración por consola (`tasty restaurar-backup`): pide confirmación y guarda la base anterior en `/data/resguardos/`.
+- Despliegue automático desde `main` con un token de Fly limitado a esta app.
 
 ## 11. Etapas propuestas
 

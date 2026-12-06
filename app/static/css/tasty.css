@@ -307,6 +307,8 @@ tr:hover .fila-accion, .fila-accion:focus { opacity: 1; }
 td .chip + .chip { margin-left: .3rem; }
 .fila-baja td { color: #a99d9d; }
 .navegar-semana { display: flex; gap: .4rem; }
+.bloque > p.estado-copias { font: 400 1.15rem/1.35 var(--f-titulo); color: var(--marron); }
+p.estado-copias.atencion { margin-top: 1.2rem; padding: .75rem 1rem; background: var(--beige-suave); border-left: 3px solid var(--marron); font: .95rem var(--f-texto); color: var(--marron); }
 
 /* Panel: ventana modal (reusa el buscador) */
 .modal-cuerpo { padding: 0 1.2rem 1.2rem; overflow-y: auto; }

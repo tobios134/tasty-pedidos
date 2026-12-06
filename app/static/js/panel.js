@@ -105,6 +105,7 @@ async function iniciar() {
 const SECCIONES_TASTY = [
   ["pedidos", "Pedidos"], ["menu", "Menú de la semana"], ["platos", "Platos y guarniciones"],
   ["empresas", "Empresas"], ["feriados", "Feriados"], ["usuarios", "Usuarios"],
+  ["copias", "Copias de seguridad"],
 ];
 const SECCIONES_ADMIN = [["pedidos", "Pedidos"], ["empleados", "Empleados"]];
 
@@ -119,7 +120,7 @@ function pintarNav() {
 const VISTAS = {
   pedidos: vistaPedidos, menu: vistaMenu, platos: vistaCatalogo, empresas: vistaEmpresas,
   feriados: vistaFeriados, usuarios: vistaUsuarios, empleados: () => vistaEmpresa(yo.empresa_id),
-  reparto: vistaReparto,
+  reparto: vistaReparto, copias: vistaCopias,
 };
 // Vistas que no están en el menú lateral, y la sección que se marca al verlas.
 const VISTAS_INTERNAS_TASTY = { reparto: "pedidos" };
@@ -1074,6 +1075,45 @@ async function vistaUsuarios() {
       if (ok) cerrarModal();
     });
   }));
+}
+
+// =====================================================================
+// COPIAS DE SEGURIDAD
+// =====================================================================
+
+function haceCuanto(horas) {
+  if (horas < 1) return "hace menos de una hora";
+  if (horas < 48) return `hace ${Math.floor(horas)} h`;
+  return `hace ${Math.floor(horas / 24)} días`;
+}
+
+async function vistaCopias() {
+  const e = await pedir("/api/backups");
+  const ultima = e.ultimo
+    ? `La última copia es del ${esc(cierreCorto(e.ultimo))} (${haceCuanto(e.horas_desde_ultimo)}).`
+    : "Todavía no hay ninguna copia guardada.";
+  const atencion = e.atrasado
+    ? `<p class="estado-copias atencion"><b>Revisar:</b> ${e.ultimo ? "pasaron más de 36 horas desde la última copia." : "no hay copias."}
+        Hacé una ahora y, si vuelve a pasar, revisá los registros del servidor.</p>`
+    : "";
+  vista.innerHTML = `
+    <div class="cab-pag"><div><h1>Copias de seguridad</h1><p class="sub">Una copia de toda la base por día, fuera del servidor.</p></div></div>
+    ${atencion}
+    <div class="bloque">
+      <p class="estado-copias">${ultima}</p>
+      <p>Se guardan en ${esc(e.destino)} y quedan las últimas 30. Ahora hay ${e.copias}.
+        ${e.automatico ? "La copia diaria es automática." : "En este servidor la copia diaria automática está apagada."}</p>
+      <div class="acciones">
+        <button class="btn btn-marca btn-chico" id="copia-ahora">Hacer una copia ahora</button>
+        <button class="btn btn-chico" id="copia-descargar">Descargar una copia</button>
+      </div>
+      <p>La descarga es un archivo <b>.db.gz</b> con todos los datos, incluidas las contraseñas cifradas: guardalo en un lugar privado.</p>
+    </div>`;
+  $("#copia-ahora").addEventListener("click", (ev) => {
+    ev.target.disabled = true;
+    hacer(() => pedir("/api/backups", { metodo: "POST" }), "Copia guardada.");
+  });
+  $("#copia-descargar").addEventListener("click", () => descargar("/api/backups/descargar", token));
 }
 
 iniciar();

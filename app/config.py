@@ -25,9 +25,26 @@ class Settings(BaseSettings):
     # Días que el navegador recuerda al empleado.
     cookie_empleado_dias: int = 365
 
+    # Backups (RNF-04). Si están las credenciales de R2 se suben ahí; si no, a backup_dir.
+    backup_automatico: bool = False  # en producción se prende desde fly.toml
+    backup_cada_horas: int = 24
+    backup_alerta_horas: int = 36  # el panel avisa si la última copia es más vieja
+    backup_conservar: int = 30
+    backup_dir: str = "./data/backups"
+    r2_account_id: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_bucket: str = ""
+
     @property
     def es_produccion(self) -> bool:
         return self.entorno == "produccion"
+
+    @property
+    def usa_r2(self) -> bool:
+        return all(
+            (self.r2_account_id, self.r2_access_key_id, self.r2_secret_access_key, self.r2_bucket)
+        )
 
 
 def validar_configuracion(settings: Settings) -> None:
@@ -37,6 +54,11 @@ def validar_configuracion(settings: Settings) -> None:
     ):
         raise RuntimeError(
             "En producción TASTY_SECRET_KEY debe ser un valor propio de al menos 32 caracteres"
+        )
+    if settings.es_produccion and settings.backup_automatico and not settings.usa_r2:
+        # Una copia en el mismo disco que la base no sirve si se pierde el disco.
+        raise RuntimeError(
+            "En producción los backups automáticos necesitan las variables TASTY_R2_*"
         )
 
 

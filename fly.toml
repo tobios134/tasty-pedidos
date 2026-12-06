@@ -1,0 +1,40 @@
+# Despliegue en Fly.io. Ver docs/despliegue.md para crear la app, el volumen y los secretos.
+# Los secretos (TASTY_SECRET_KEY y TASTY_R2_*) NO van acá: se cargan con `fly secrets set`.
+
+app = "tasty-pedidos"     # si el nombre está tomado, elegí otro y cambialo acá
+primary_region = "gru"    # São Paulo: la región de Fly más cercana a Buenos Aires
+# Margen por si coinciden varios inicios de sesión (Argon2 usa bastante memoria a propósito).
+swap_size_mb = 512
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  TASTY_ENTORNO = "produccion"
+  TASTY_DATABASE_URL = "sqlite:////data/tasty.db"
+  TASTY_BACKUP_AUTOMATICO = "true"
+
+# Disco persistente donde vive la base SQLite.
+[mounts]
+  source = "tasty_datos"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # La máquina queda siempre prendida: la copia diaria la hace la propia app y una
+  # máquina dormida no la haría. Con SQLite tiene que haber una sola máquina.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

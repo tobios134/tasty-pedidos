@@ -4,7 +4,11 @@
 
 Portal para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda de lunes a viernes, y para que el equipo de Tasty consulte, consolide y exporte los pedidos. Los requerimientos están en [docs/requerimientos.md](docs/requerimientos.md).
 
-**Estado:** Etapas 1 a 5 completas (base, núcleo, acceso, frontend y salidas). Falta el despliegue con backups (Etapa 6).
+**Estado:** Etapas 1 a 6 completas (base, núcleo, acceso, frontend, salidas, y despliegue con backups). La puesta en marcha en Fly.io con copias en Cloudflare R2 está en [docs/despliegue.md](docs/despliegue.md).
+
+## Copias de seguridad
+
+Una vez por día la app copia la base con la API de backup de SQLite, la comprime y la sube a Cloudflare R2; quedan las últimas 30. En el panel, **Copias de seguridad** muestra la última copia, avisa si pasaron más de 36 h, hace una copia en el momento y descarga la base. Desde la consola: `python -m app.cli backup`, `listar-backups` y `restaurar-backup <nombre>` (en el contenedor, `tasty backup`, etc.).
 
 ## Salidas para cocina y reparto
 
@@ -60,6 +64,7 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 | Tasty: pedidos | `PUT /api/fechas/{id}/pedidos/{empleado_id}`, `POST /api/pedidos/{id}/cancelar`, `POST /api/pedidos/{id}/entregar` |
 | Tasty: salidas | `GET /api/salidas/etiquetas?fecha=&empresa_id=&elaboracion=`, `GET /api/salidas/reparto?fecha=` |
 | Tasty y admin (su empresa) | `GET /api/salidas/pedidos.xlsx?desde=&hasta=&empresa_id=&incluir_cancelados=`, `GET /api/salidas/pedidos.csv?...` |
+| Tasty: copias de seguridad | `GET /api/backups` (estado), `POST /api/backups` (copia ahora), `GET /api/backups/descargar` |
 | Público (links) | `GET/POST /api/invitacion/{token}`, `POST /api/acceso/{token}` |
 | Empleado (cookie o header `X-Empleado-Token`) | `GET /api/mi/semana?dia=`, `PUT /api/mi/pedidos/{fecha_id}`, `DELETE /api/mi/pedidos/{fecha_id}`, `POST /api/mi/salir` |
 
@@ -96,7 +101,7 @@ Los usuarios de Tasty se crean desde la consola (pide la contraseña dos veces):
 .\.venv\Scripts\python.exe -m app.cli crear-usuario-tasty rocio
 ```
 
-En el contenedor: `docker exec -it <contenedor> python -m app.cli crear-usuario-tasty rocio`. Sin consola interactiva, se puede pasar la contraseña en la variable `TASTY_PASSWORD_INICIAL`. Después, Tasty crea al resto de los usuarios desde el panel.
+En el contenedor: `docker exec -it <contenedor> tasty crear-usuario-tasty rocio` (en Fly.io, desde `fly ssh console`). Sin consola interactiva, se puede pasar la contraseña en la variable `TASTY_PASSWORD_INICIAL`. Después, Tasty crea al resto de los usuarios desde el panel.
 
 ## Tests y lint
 
@@ -120,10 +125,14 @@ docker build -t tasty-pedidos .
 docker run -p 8000:8000 -v tasty-data:/data -e TASTY_ENTORNO=produccion -e TASTY_SECRET_KEY=<clave> tasty-pedidos
 ```
 
-La base SQLite vive en `/data` dentro del contenedor: montar ahí un volumen o disco persistente. Al arrancar, el contenedor aplica las migraciones pendientes.
+La base SQLite vive en `/data` dentro del contenedor: montar ahí un volumen o disco persistente. Al arrancar, el contenedor le da `/data` al usuario de la app, aplica las migraciones pendientes y levanta la app sin privilegios de root.
+
+## Despliegue
+
+`fly.toml` define la app en Fly.io (una máquina siempre prendida en São Paulo con un volumen en `/data`). El workflow de GitHub Actions despliega solo cuando los tests y la prueba de la imagen pasan en `main` y existe el secreto `FLY_API_TOKEN`. Paso a paso, costos y simulacro de restauración: [docs/despliegue.md](docs/despliegue.md).
 
 ## Configuración
 
-Variables de entorno con prefijo `TASTY_` (ver `.env.example`): `ENTORNO`, `DATABASE_URL`, `SECRET_KEY`, `TIMEZONE`, `CIERRE_HORA`, `CIERRE_DIAS_ANTES`, `SESION_HORAS`, `COOKIE_EMPLEADO_DIAS`.
+Variables de entorno con prefijo `TASTY_` (ver `.env.example`): `ENTORNO`, `DATABASE_URL`, `SECRET_KEY`, `TIMEZONE`, `CIERRE_HORA`, `CIERRE_DIAS_ANTES`, `SESION_HORAS`, `COOKIE_EMPLEADO_DIAS`, y para las copias `BACKUP_AUTOMATICO`, `BACKUP_CADA_HORAS`, `BACKUP_ALERTA_HORAS`, `BACKUP_CONSERVAR`, `BACKUP_DIR`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`.
 
-Con `TASTY_ENTORNO=produccion` la app no arranca si `SECRET_KEY` es la de ejemplo o tiene menos de 32 caracteres, la cookie del empleado se marca `Secure` (solo HTTPS) y se apaga `/docs`.
+Con `TASTY_ENTORNO=produccion` la app no arranca si `SECRET_KEY` es la de ejemplo o tiene menos de 32 caracteres, ni si las copias automáticas están prendidas sin las variables de R2. Además la cookie del empleado se marca `Secure` (solo HTTPS) y se apaga `/docs`.

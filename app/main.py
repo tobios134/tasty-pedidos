@@ -1,3 +1,6 @@
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
@@ -6,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app import backups
 from app.config import get_settings, validar_configuracion
 from app.db import get_db
 from app.errores import ErrorDominio
@@ -22,18 +26,48 @@ from app.routers import (
     salidas,
     usuarios,
 )
+from app.routers import backups as backups_router
+from app.routers.backups import get_respaldo
 
 settings = get_settings()
 validar_configuracion(settings)
+# Que los mensajes de la app (por ejemplo, de los backups) salgan en los logs del servidor.
+logging.basicConfig(level=logging.INFO, format="%(levelname)s:     %(name)s - %(message)s")
+
+
+def _revisar_backup() -> str | None:
+    r = get_respaldo()
+    return backups.backup_si_hace_falta(
+        r.almacen,
+        r.base,
+        backups.ahora_utc(),
+        r.settings.backup_cada_horas,
+        r.settings.backup_conservar,
+    )
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Con backups automáticos, revisa cada hora si toca hacer la copia diaria."""
+    tarea = None
+    if settings.backup_automatico:
+        tarea = asyncio.create_task(backups.ciclo_automatico(_revisar_backup))
+    yield
+    if tarea is not None:
+        tarea.cancel()
+        with suppress(asyncio.CancelledError):
+            await tarea
+
 
 # En producción no se publica la documentación interactiva (RNF de seguridad).
 docs = (
     {} if not settings.es_produccion else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 )
-app = FastAPI(title="Tasty Lunch · Pedidos", version="0.5.0", **docs)
+app = FastAPI(title="Tasty Lunch · Pedidos", version="0.6.0", lifespan=lifespan, **docs)
 
 for modulo in (
     auth,
+    backups_router,
     usuarios,
     empresas,
     catalogo,
