@@ -50,6 +50,15 @@ def test_semana_por_defecto_es_la_actual(client, base):
     assert dias[0]["fecha"] == "2026-12-07"  # lunes de la semana del jueves 10
 
 
+def test_la_semana_marca_los_feriados(client, base):
+    client.post("/api/feriados", json={"fecha": "2026-12-08", "descripcion": "Inmaculada"})
+    client.post("/api/feriados", json={"fecha": "2026-12-25"})  # sin descripción
+    semana_8 = client.get("/api/mi/semana?dia=2026-12-08", headers=token(base.ana)).json()
+    assert [d["feriado"] for d in semana_8["dias"]] == [None, "Inmaculada", None, None, None]
+    semana_25 = client.get("/api/mi/semana?dia=2026-12-25", headers=token(base.ana)).json()
+    assert semana_25["dias"][4]["feriado"] == "Feriado"
+
+
 def test_la_semana_no_muestra_pedidos_cancelados_ni_de_otros(client, base):
     fe = base.abrir("2026-12-16")
     pedir(client, base.beto, fe["id"], plato_id=base.tarta["id"])

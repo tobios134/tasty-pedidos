@@ -49,6 +49,10 @@ function mensajeWhatsapp(d) {
 
 function cuerpoDia(d, i) {
   const fe = d.fecha_entrega;
+  if (!fe && d.feriado) {
+    const motivo = d.feriado === "Feriado" ? "" : `${esc(d.feriado)}. `;
+    return `<p class="feriado-txt"><span class="feriado-tag">Feriado</span> ${motivo}No hay entrega.</p>`;
+  }
   if (!fe) return '<p class="sin-entrega-txt">No hay entrega este día.</p>';
   const nombre = fechaCorta(d.fecha);
   // Una vianda ya entregada no se cambia, aunque el día siga abierto.

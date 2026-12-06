@@ -480,6 +480,7 @@ class DiaSemana:
     abierto: bool
     pedido: Pedido | None
     menu: MenuDia | None
+    feriado: str | None = None  # descripción del feriado ("Feriado" si no tiene)
 
 
 def semana(db: Session, empleado: Empleado, dia: date, ahora: datetime) -> list[DiaSemana]:
@@ -504,6 +505,10 @@ def semana(db: Session, empleado: Empleado, dia: date, ahora: datetime) -> list[
             )
         )
     }
+    feriados = {
+        f.fecha: f.descripcion or "Feriado"
+        for f in db.scalars(select(Feriado).where(Feriado.fecha.between(dias[0], dias[-1])))
+    }
     resultado = []
     for d in dias:
         fe = fechas.get(d)
@@ -514,6 +519,7 @@ def semana(db: Session, empleado: Empleado, dia: date, ahora: datetime) -> list[
                 abierto=fe is not None and esta_abierto(fe.cierre_at, ahora),
                 pedido=pedidos.get(fe.id) if fe else None,
                 menu=menu_del_dia(db, d) if fe else None,
+                feriado=feriados.get(d),
             )
         )
     return resultado

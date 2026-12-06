@@ -135,7 +135,7 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - Pasado el cierre, el empleado ve un botón de WhatsApp (5491126768006) con el mensaje armado: nombre, empresa y día.
 - El panel guarda la sesión (JWT) en el navegador. El admin de empresa solo ve Pedidos y Empleados.
 - Seguridad de las páginas: solo recursos propios (Content-Security-Policy), `Referrer-Policy: no-referrer` para que los tokens de los links no viajen a otros sitios, y todo dato de la API se escapa antes de mostrarse.
-- Pendiente: mostrar en la semana del empleado que un día es feriado (hoy dice "No hay entrega este día").
+- En la semana del empleado, un feriado sin entrega se muestra con la marca "Feriado" y su descripción (resuelto en la Etapa 6).
 
 ## 10d. Decisiones de la Etapa 5 (salidas)
 

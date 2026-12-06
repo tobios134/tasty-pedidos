@@ -256,6 +256,7 @@ class DiaOut(BaseModel):
     fecha_entrega: FechaOut | None
     pedido: PedidoOut | None
     menu: MenuDiaOut | None = None
+    feriado: str | None = None  # descripción si ese día es feriado
 
 
 class SemanaOut(BaseModel):

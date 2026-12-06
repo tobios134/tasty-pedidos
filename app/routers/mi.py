@@ -42,6 +42,7 @@ def mi_semana(empleado: EmpleadoActual, db: DB, ahora: Ahora, dia: date | None =
                 fecha_entrega=FechaOut.model_validate(d.fecha_entrega) if d.fecha_entrega else None,
                 pedido=PedidoOut.de(d.pedido) if d.pedido else None,
                 menu=MenuDiaOut.model_validate(d.menu) if d.menu else None,
+                feriado=d.feriado,
             )
             for d in dias
         ],
