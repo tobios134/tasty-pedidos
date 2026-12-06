@@ -1,32 +1,34 @@
-"""Fechas de entrega por empresa y su menú (uso de Tasty)."""
+"""Días de entrega de cada empresa (uso de Tasty). El menú es común: ver routers/menu.py."""
 
 from datetime import date
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 
 from app.deps import DB, Ahora, solo_tasty
 from app.models import Empresa, FechaEntrega
 from app.schemas import EntregadosOut, FechaActualizar, FechaCrear, FechaOut
-from app.servicios import actualizar_fecha, crear_fecha, entregar_fecha, obtener
+from app.servicios import (
+    actualizar_fecha,
+    crear_fecha,
+    eliminar_fecha,
+    entregar_fecha,
+    obtener,
+)
 
 router = APIRouter(prefix="/api", tags=["fechas de entrega"], dependencies=[Depends(solo_tasty)])
 
 
 @router.post("/empresas/{empresa_id}/fechas", status_code=201, response_model=FechaOut)
 def abrir_fecha(empresa_id: int, datos: FechaCrear, db: DB, ahora: Ahora):
-    """Abre una fecha de entrega con su menú. El cierre se calcula solo (RN-01)
-    salvo que se indique `cierre_manual`. Las guarniciones por defecto de los platos
-    elegidos se suman al menú automáticamente."""
+    """Marca que la empresa recibe entrega ese día. El cierre se calcula solo (RN-01)
+    salvo que se indique `cierre_manual`."""
     empresa = obtener(db, Empresa, empresa_id, "La empresa")
     return crear_fecha(
         db,
         empresa,
         fecha=datos.fecha,
         hora_entrega=datos.hora_entrega,
-        plato_ids=datos.plato_ids,
-        guarnicion_ids=datos.guarnicion_ids,
-        copiar_menu_de=datos.copiar_menu_de,
         cierre_manual=datos.cierre_manual,
         ahora=ahora,
     )
@@ -50,9 +52,16 @@ def ver_fecha(fecha_id: int, db: DB):
 
 @router.patch("/fechas/{fecha_id}", response_model=FechaOut)
 def modificar_fecha(fecha_id: int, datos: FechaActualizar, db: DB):
-    """Cambia horario, menú o cierre. No permite quitar del menú opciones ya pedidas."""
+    """Cambia el horario o el cierre (`cierre_manual: null` vuelve al automático)."""
     fe = obtener(db, FechaEntrega, fecha_id, "La fecha de entrega")
     return actualizar_fecha(db, fe, datos.model_dump(exclude_unset=True))
+
+
+@router.delete("/fechas/{fecha_id}", status_code=204)
+def quitar_fecha(fecha_id: int, db: DB):
+    """Quita la entrega de ese día. Solo si no tiene pedidos activos."""
+    eliminar_fecha(db, obtener(db, FechaEntrega, fecha_id, "La fecha de entrega"))
+    return Response(status_code=204)
 
 
 @router.post("/fechas/{fecha_id}/entregar", response_model=EntregadosOut)

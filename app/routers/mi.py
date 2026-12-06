@@ -7,7 +7,7 @@ from fastapi import APIRouter, Response
 from app.deps import DB, Ahora, EmpleadoActual
 from app.errores import NoEncontrado
 from app.models import Empleado, FechaEntrega
-from app.schemas import DiaOut, FechaOut, PedidoIn, PedidoOut, SemanaOut
+from app.schemas import DiaOut, FechaOut, MenuDiaOut, PedidoIn, PedidoOut, SemanaOut
 from app.servicios import (
     AUTOR_EMPLEADO,
     cancelar_pedido,
@@ -41,6 +41,7 @@ def mi_semana(empleado: EmpleadoActual, db: DB, ahora: Ahora, dia: date | None =
                 abierto=d.abierto,
                 fecha_entrega=FechaOut.model_validate(d.fecha_entrega) if d.fecha_entrega else None,
                 pedido=PedidoOut.de(d.pedido) if d.pedido else None,
+                menu=MenuDiaOut.model_validate(d.menu) if d.menu else None,
             )
             for d in dias
         ],

@@ -1,0 +1,921 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mockup · Portal de pedidos Tasty Lunch</title>
+<style>
+@font-face { font-family: "Now"; src: url("assets/Now-Regular.otf") format("opentype"); font-display: swap; }
+@font-face { font-family: "Helvetica World"; src: url("assets/HelveticaWorld-Regular.otf") format("opentype"); font-display: swap; }
+
+/* Paleta de la guía de estilo de Tasty Lunch */
+:root {
+  --celeste: #6ba4c7;
+  --celeste-agua: #6bc7c7;
+  --celeste-agua-suave: #e6f6f6;
+  --pantano: #016a6a;
+  --pantano-oscuro: #014f4f;
+  --marron: #473636;
+  --marron-suave: #7d6b6b;
+  --beige: #e9e3c3;
+  --beige-suave: #f6f3e4;
+  --oliva: #84832f;
+  --blanco: #ffffff;
+  --linea: #e4dfd2;
+  --f-titulo: "Now", "Roboto", Helvetica, Arial, sans-serif;
+  --f-texto: "Helvetica World", "Roboto", Helvetica, Arial, sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+body { margin: 0; font-family: var(--f-texto); color: var(--marron); background: var(--blanco); line-height: 1.5; -webkit-text-size-adjust: 100%; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
+h1, h2, h3 { font-family: var(--f-titulo); font-weight: 400; margin: 0; line-height: 1.15; }
+p { margin: 0; }
+[hidden] { display: none !important; }
+.solo-lectores { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* ---------- Barra del mockup (no es parte del diseño) ---------- */
+.mock-barra { position: sticky; top: 0; z-index: 100; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .5rem .8rem; background: #2b2b2b; color: #ddd; font: 13px/1.3 system-ui, sans-serif; }
+.mock-barra strong { color: #fff; margin-right: .4rem; font-weight: 600; }
+.mock-barra button { background: #444; border: 0; color: #eee; padding: .35rem .7rem; border-radius: 4px; cursor: pointer; font: inherit; }
+.mock-barra button[aria-pressed="true"] { background: #fff; color: #222; }
+.mock-barra .sep { width: 1px; height: 20px; background: #555; margin: 0 .3rem; }
+.vista { display: none; }
+.vista.activa { display: block; }
+
+/* =====================================================================
+   EMPLEADO · línea viandas (celular primero)
+   ===================================================================== */
+.emp { max-width: 480px; margin: 0 auto; min-height: 100vh; padding-bottom: 3rem; background: var(--blanco); }
+.emp-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.25rem .5rem; }
+.emp-header img { height: 44px; width: auto; }
+.emp-quien { text-align: right; font-size: .85rem; color: var(--marron-suave); }
+.emp-quien b { display: block; font: 400 1.05rem var(--f-titulo); color: var(--marron); }
+
+.semana-cab { padding: 1.25rem 1.25rem .75rem; }
+.semana-cab h1 { font-size: 2.1rem; letter-spacing: -.01em; }
+.semana-nav { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .35rem; }
+.semana-nav span { color: var(--marron-suave); }
+.semana-nav button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--linea); background: var(--blanco); cursor: pointer; font-size: 1.1rem; color: var(--marron); }
+.semana-nav button:hover { border-color: var(--celeste); }
+.resumen { margin: .9rem 1.25rem 0; padding: .75rem 1rem; background: var(--celeste-agua-suave); border-left: 3px solid var(--celeste-agua); font-size: .92rem; }
+
+.dias { list-style: none; margin: 1rem 0 0; padding: 0 1.25rem; display: grid; gap: .9rem; }
+.dia { display: grid; grid-template-columns: 4.2rem 1fr; gap: .9rem; align-items: start; padding-bottom: .9rem; border-bottom: 1px solid var(--linea); }
+.dia:last-child { border-bottom: 0; }
+.dia-fecha { text-align: center; padding-top: .2rem; }
+.dia-fecha .nombre { font: 400 .95rem var(--f-titulo); color: var(--marron-suave); }
+.dia-fecha .num { font: 400 2.4rem/1 var(--f-titulo); color: var(--marron); }
+.dia.sin-entrega .dia-fecha .num, .dia.sin-entrega .dia-fecha .nombre { color: #b9adad; }
+
+/* La etiqueta de la vianda: el elemento distintivo */
+.etiqueta { position: relative; display: block; width: 100%; text-align: left; background: var(--marron); color: var(--blanco); border: 0; border-radius: 3px; padding: .85rem 1rem .85rem 1.15rem; cursor: pointer; box-shadow: 0 1px 0 rgba(71,54,54,.25); transform: rotate(-.6deg); transition: transform .15s; }
+.etiqueta::before { content: ""; position: absolute; left: .45rem; top: .7rem; bottom: .7rem; width: 2px; background: var(--celeste-agua); border-radius: 2px; }
+.etiqueta:hover { transform: rotate(0deg); }
+.etiqueta .plato { display: block; font: 400 1.12rem/1.25 var(--f-titulo); }
+.etiqueta .guarni { display: block; font-size: .88rem; color: var(--beige); margin-top: .15rem; }
+.dia.cerrado .etiqueta { background: #8a7b7b; transform: none; cursor: default; }
+.dia.cerrado .etiqueta::before { background: var(--beige); }
+
+.vacio { display: block; width: 100%; border: 1.5px dashed var(--celeste); border-radius: 3px; background: var(--blanco); padding: .9rem 1rem; text-align: left; cursor: pointer; color: var(--marron); }
+.vacio:hover { background: var(--celeste-agua-suave); }
+.vacio .t { font: 400 1.05rem var(--f-titulo); display: block; }
+.vacio .s { font-size: .88rem; color: var(--marron-suave); }
+
+.dia-pie { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; margin-top: .55rem; font-size: .84rem; color: var(--marron-suave); }
+.cierre { display: inline-flex; align-items: center; gap: .35rem; background: var(--pantano); color: var(--blanco); padding: .2rem .55rem; border-radius: 2px; font: 400 .8rem var(--f-titulo); }
+.cierre.lejos { background: transparent; color: var(--pantano); padding: 0; }
+.link { background: none; border: 0; padding: 0; color: var(--pantano); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; font-size: .84rem; }
+.sin-entrega-txt { color: #9c8f8f; font-size: .92rem; padding-top: .55rem; }
+.btn-wa { display: inline-flex; align-items: center; gap: .45rem; margin-top: .6rem; padding: .55rem .9rem; border: 1px solid var(--pantano); color: var(--pantano); border-radius: 3px; text-decoration: none; font-size: .88rem; background: var(--blanco); }
+.btn-wa:hover { background: var(--celeste-agua-suave); }
+.btn-wa svg { width: 18px; height: 18px; }
+
+.emp-ayuda { margin: 1.8rem 1.25rem 0; font-size: .84rem; color: var(--marron-suave); }
+
+/* Hoja para elegir la vianda */
+.velo { position: fixed; inset: 0; background: rgba(71,54,54,.45); display: none; z-index: 110; }
+.velo.abierto { display: block; }
+.hoja { position: fixed; left: 50%; bottom: 0; width: min(480px, 100%); max-height: 88vh; transform: translate(-50%, 100%); background: var(--blanco); border-radius: 14px 14px 0 0; z-index: 120; display: flex; flex-direction: column; transition: transform .22s ease-out; }
+.hoja.abierta { transform: translate(-50%, 0); }
+.hoja-cab { padding: 1.1rem 1.25rem .8rem; border-bottom: 1px solid var(--linea); display: flex; justify-content: space-between; align-items: start; gap: 1rem; }
+.hoja-cab h2 { font-size: 1.6rem; }
+.hoja-cab p { font-size: .85rem; color: var(--marron-suave); margin-top: .2rem; }
+.cerrar { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--linea); background: var(--blanco); cursor: pointer; font-size: 1.2rem; flex: none; }
+.hoja-cuerpo { overflow-y: auto; padding: .4rem 1.25rem 1rem; }
+.grupo { border: 0; margin: .9rem 0 0; padding: 0; }
+.grupo legend { font: 400 1.1rem var(--f-titulo); padding: 0; margin-bottom: .4rem; }
+.grupo .nota { font-size: .84rem; color: var(--pantano); margin: -.1rem 0 .55rem; }
+.opcion { display: flex; align-items: center; gap: .75rem; padding: .75rem .85rem; border: 1px solid var(--linea); border-radius: 3px; margin-bottom: .45rem; cursor: pointer; }
+.opcion:hover { border-color: var(--celeste); }
+.opcion input { accent-color: var(--pantano); width: 18px; height: 18px; flex: none; }
+.opcion:has(input:checked) { background: var(--celeste-agua-suave); border-color: var(--celeste-agua); }
+.opcion .det { display: block; font-size: .8rem; color: var(--marron-suave); }
+.hoja-pie { padding: .9rem 1.25rem 1.2rem; border-top: 1px solid var(--linea); display: grid; gap: .5rem; }
+.btn { display: inline-flex; justify-content: center; align-items: center; min-height: 48px; padding: .8rem 1.2rem; border-radius: 3px; border: 1px solid transparent; cursor: pointer; font: 400 1rem var(--f-titulo); text-decoration: none; }
+.btn-principal { background: var(--pantano); color: var(--blanco); }
+.btn-principal:hover { background: var(--pantano-oscuro); }
+.btn-suave { background: var(--blanco); color: var(--marron); border-color: var(--linea); }
+.btn-suave:hover { border-color: var(--marron); }
+
+.aviso { position: fixed; left: 50%; bottom: 1.2rem; transform: translate(-50%, 150%); background: var(--marron); color: var(--blanco); padding: .7rem 1.1rem; border-radius: 3px; font-size: .92rem; z-index: 130; transition: transform .2s; }
+.aviso.visible { transform: translate(-50%, 0); }
+
+/* Registro con el link de la empresa */
+.registro { max-width: 420px; margin: 0 auto; padding: 3rem 1.5rem; min-height: 100vh; display: flex; flex-direction: column; }
+.registro img { width: 170px; margin-bottom: 2.4rem; }
+.registro h1 { font-size: 2.2rem; line-height: 1.1; }
+.registro .empresa { display: inline-block; margin-top: .6rem; background: var(--marron); color: var(--blanco); padding: .3rem .7rem; border-radius: 3px; font: 400 1.05rem var(--f-titulo); transform: rotate(-.6deg); }
+.registro p { margin-top: 1.4rem; color: var(--marron-suave); }
+.campo { margin-top: 1.8rem; display: grid; gap: .4rem; }
+.campo label { font: 400 1rem var(--f-titulo); }
+.campo input { min-height: 50px; padding: .7rem .9rem; border: 1px solid var(--marron-suave); border-radius: 3px; font-size: 1.05rem; }
+.campo input:focus { border-color: var(--pantano); outline: 2px solid var(--celeste-agua); outline-offset: 0; }
+.campo small { color: var(--marron-suave); font-size: .82rem; }
+.registro .btn { margin-top: 1.2rem; width: 100%; }
+
+/* =====================================================================
+   PANEL TASTY · línea marca (computadora primero)
+   ===================================================================== */
+.panel { display: grid; grid-template-columns: 230px 1fr; min-height: calc(100vh - 44px); background: var(--blanco); }
+.lateral { border-right: 1px solid var(--linea); padding: 1.4rem 1rem; display: flex; flex-direction: column; gap: 1.6rem; }
+.lateral img { width: 130px; margin-left: .4rem; }
+.lateral nav { display: grid; gap: .15rem; }
+.lateral nav a { padding: .55rem .75rem; border-radius: 3px; text-decoration: none; color: var(--marron); font: 400 1rem var(--f-titulo); }
+.lateral nav a:hover { background: var(--beige-suave); }
+.lateral nav a[aria-current="page"] { background: var(--beige); }
+.lateral .usuario { margin-top: auto; font-size: .85rem; color: var(--marron-suave); padding-left: .75rem; }
+.lateral .usuario b { display: block; color: var(--marron); font-weight: 400; font-family: var(--f-titulo); }
+
+.principal { padding: 1.6rem 2.2rem 3rem; max-width: 1180px; }
+.cab-pag { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 1rem; padding-bottom: 1.1rem; border-bottom: 1px solid var(--linea); }
+.cab-pag h1 { font-size: 2rem; }
+.cab-pag .sub { color: var(--marron-suave); margin-top: .25rem; font-size: .95rem; }
+.filtros { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.filtros select, .filtros input { min-height: 40px; padding: .4rem .7rem; border: 1px solid var(--linea); border-radius: 3px; background: var(--blanco); }
+.acciones { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1.1rem 0 1.4rem; }
+.btn-marca { background: var(--marron); color: var(--beige); }
+.btn-marca:hover { background: #352828; }
+.btn-chico { min-height: 38px; padding: .45rem .9rem; font-size: .92rem; }
+.estado-cierre { margin-left: auto; align-self: center; font-size: .9rem; color: var(--marron-suave); }
+.estado-cierre b { color: var(--marron); font-weight: 400; font-family: var(--f-titulo); }
+
+.columnas { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 2rem; align-items: start; }
+.bloque h2 { font-size: 1.3rem; margin-bottom: .7rem; }
+.bloque h2 small { font: .85rem var(--f-texto); color: var(--marron-suave); margin-left: .4rem; }
+table { width: 100%; border-collapse: collapse; font-size: .93rem; }
+th { text-align: left; font: 400 .85rem var(--f-titulo); color: var(--marron-suave); padding: .5rem .6rem; border-bottom: 1px solid var(--marron); }
+td { padding: .55rem .6rem; border-bottom: 1px solid var(--linea); vertical-align: top; }
+td.n, th.n { text-align: right; font-family: var(--f-titulo); }
+tbody tr:hover { background: var(--beige-suave); }
+.consolidado td.n { font-size: 1.15rem; }
+.consolidado .sub td { color: var(--marron-suave); font-size: .86rem; padding-top: .2rem; padding-bottom: .4rem; border-bottom-style: dotted; }
+.consolidado tfoot td { border-bottom: 0; border-top: 1px solid var(--marron); font-family: var(--f-titulo); }
+.chip { display: inline-block; padding: .1rem .5rem; border-radius: 2px; font-size: .8rem; }
+.chip.confirmado { background: var(--beige); }
+.chip.entregado { background: var(--marron); color: var(--beige); }
+.chip.cancelado { background: transparent; color: #a39696; text-decoration: line-through; padding-left: 0; }
+.chip.tasty { border: 1px solid var(--oliva); color: var(--oliva); }
+.fila-accion { opacity: 0; }
+tr:hover .fila-accion, .fila-accion:focus { opacity: 1; }
+
+/* Semana de fechas */
+.semana-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: .9rem; margin-top: 1.4rem; }
+.col-dia { border: 1px solid var(--linea); border-radius: 3px; display: flex; flex-direction: column; min-height: 320px; }
+.col-dia header { padding: .7rem .8rem; border-bottom: 1px solid var(--linea); }
+.col-dia header .d { font: 400 1.25rem var(--f-titulo); }
+.col-dia header .c { font-size: .8rem; color: var(--marron-suave); }
+.col-dia ul { list-style: none; margin: 0; padding: .6rem .8rem; font-size: .88rem; display: grid; gap: .35rem; flex: 1; }
+.col-dia li.g { color: var(--marron-suave); }
+.col-dia footer { padding: .6rem .8rem; border-top: 1px solid var(--linea); display: flex; justify-content: space-between; align-items: center; font-size: .85rem; }
+.col-dia footer b { font: 400 1.1rem var(--f-titulo); }
+.col-dia.feriado { background: var(--beige-suave); border-style: dashed; }
+.col-dia.vacio-dia { border-style: dashed; align-items: center; justify-content: center; text-align: center; gap: .6rem; color: var(--marron-suave); }
+.col-dia.cerrado header { background: var(--beige-suave); }
+
+/* Menú de la semana */
+.menu-bloque { padding: 1.4rem 0 1.6rem; border-bottom: 1px solid var(--linea); }
+.menu-bloque:last-child { border-bottom: 0; }
+.menu-bloque-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin-bottom: .9rem; }
+.menu-bloque-cab h2 { font-size: 1.35rem; }
+.menu-bloque-cab p { color: var(--marron-suave); font-size: .9rem; }
+.chips { list-style: none; margin: 0 0 .7rem; padding: 0; display: flex; flex-wrap: wrap; gap: .45rem; }
+.chip-plato { display: inline-flex; align-items: center; gap: .5rem; background: var(--beige-suave); border: 1px solid var(--beige); border-radius: 3px; padding: .35rem .35rem .35rem .7rem; font-size: .9rem; }
+.chip-plato .tipo { font-size: .75rem; color: var(--oliva); }
+.chip-plato button { width: 26px; height: 26px; border: 0; background: transparent; border-radius: 50%; cursor: pointer; color: var(--marron-suave); font-size: 1rem; line-height: 1; }
+.chip-plato button:hover { background: var(--beige); color: var(--marron); }
+.chip-plato.nuevo { animation: aparecer .5s ease-out; }
+@keyframes aparecer { from { background: var(--celeste-agua-suave); border-color: var(--celeste-agua); } }
+.agregar { background: none; border: 1px dashed var(--marron-suave); border-radius: 3px; padding: .4rem .8rem; cursor: pointer; font-size: .88rem; color: var(--marron); }
+.agregar::before { content: "+ "; }
+.agregar:hover { border-color: var(--marron); background: var(--beige-suave); }
+.especiales { display: grid; grid-template-columns: repeat(5, 1fr); gap: .8rem; }
+.esp-dia { border-top: 2px solid var(--marron); padding-top: .55rem; }
+.esp-dia h3 { font-size: 1.05rem; margin-bottom: .1rem; }
+.esp-dia .c { font-size: .78rem; color: var(--marron-suave); margin-bottom: .5rem; }
+.esp-dia .chips { flex-direction: column; align-items: stretch; }
+.esp-dia .chip-plato { justify-content: space-between; }
+.esp-dia.feriado { border-top-style: dashed; color: var(--marron-suave); }
+.esp-dia.cerrado .agregar { display: none; }
+.entregas td, .entregas th { text-align: left; }
+.entregas tfoot td { color: var(--marron-suave); font-size: .84rem; border-bottom: 0; }
+.toggle { display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; font-size: .88rem; }
+.toggle input { accent-color: var(--marron); width: 17px; height: 17px; }
+.toggle.cerrado { cursor: default; color: var(--marron-suave); }
+.feriado-celda { color: var(--marron-suave); font-style: italic; }
+
+.buscador { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); max-height: 72vh; background: var(--blanco); border-radius: 6px; box-shadow: 0 18px 50px rgba(71,54,54,.3); z-index: 120; display: none; flex-direction: column; }
+.buscador.abierto { display: flex; }
+.buscador-cab { display: flex; justify-content: space-between; align-items: center; padding: 1rem 1.2rem .6rem; }
+.buscador-cab h2 { font-size: 1.35rem; }
+.buscar-input { margin: 0 1.2rem; min-height: 46px; padding: .6rem .8rem; border: 1px solid var(--marron-suave); border-radius: 3px; font-size: 1rem; }
+.resultados { list-style: none; margin: .6rem 0 0; padding: 0 .6rem; overflow-y: auto; }
+.resultados button { display: flex; width: 100%; justify-content: space-between; gap: 1rem; text-align: left; background: none; border: 0; border-radius: 3px; padding: .6rem .6rem; cursor: pointer; }
+.resultados button:hover, .resultados button:focus-visible { background: var(--beige-suave); }
+.resultados .det { color: var(--marron-suave); font-size: .82rem; white-space: nowrap; }
+.resultados .ya { color: var(--oliva); font-size: .82rem; }
+.buscador-pie { padding: .8rem 1.2rem 1rem; border-top: 1px solid var(--linea); font-size: .9rem; color: var(--marron-suave); }
+
+/* Catálogo */
+.pestanias { display: flex; border: 1px solid var(--linea); border-radius: 3px; overflow: hidden; }
+.pestanias button { border: 0; background: var(--blanco); padding: .45rem .9rem; cursor: pointer; font-family: var(--f-titulo); }
+.pestanias button[aria-selected="true"] { background: var(--beige); }
+.buscar-chico, .acciones select { min-height: 38px; padding: .35rem .7rem; border: 1px solid var(--linea); border-radius: 3px; background: var(--blanco); }
+.catalogo-layout { display: grid; grid-template-columns: 1fr; gap: 1.6rem; align-items: start; }
+.catalogo-layout:has(.ficha:not([hidden])) { grid-template-columns: 1fr 340px; }
+.catalogo td .det { display: block; color: var(--marron-suave); font-size: .82rem; }
+.catalogo tr.pausado td { color: #a99d9d; }
+.estado-plato { font-size: .82rem; }
+.ficha { border: 1px solid var(--linea); border-radius: 3px; padding: 1.2rem; position: sticky; top: 60px; background: var(--blanco); }
+.ficha h2 { font-size: 1.3rem; }
+.ficha .campo { margin-top: .9rem; }
+.ficha .campo input, .ficha .campo select { min-height: 42px; padding: .45rem .7rem; border: 1px solid var(--marron-suave); border-radius: 3px; font-size: .95rem; background: var(--blanco); }
+.ficha .campo label { font-size: .92rem; }
+.ficha .dos { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.check { display: flex; gap: .5rem; align-items: center; margin-top: 1rem; font-size: .92rem; }
+.check input { accent-color: var(--marron); width: 17px; height: 17px; }
+.ficha-botones { display: flex; gap: .5rem; margin-top: 1.2rem; }
+
+/* Hoja del empleado: grupos de platos */
+.subgrupo { font: 400 .92rem var(--f-titulo); color: var(--marron-suave); margin: .8rem 0 .4rem; }
+.subgrupo:first-child { margin-top: 0; }
+.opcion .especial { display: inline-block; margin-left: .4rem; font-size: .72rem; color: var(--pantano); border: 1px solid var(--pantano); border-radius: 2px; padding: 0 .3rem; vertical-align: 1px; }
+
+@media (max-width: 900px) {
+  .especiales { grid-template-columns: 1fr 1fr; }
+  .catalogo-layout:has(.ficha:not([hidden])) { grid-template-columns: 1fr; }
+  .entregas { font-size: .82rem; }
+}
+
+@media (max-width: 900px) {
+  .panel { grid-template-columns: 1fr; }
+  .lateral { flex-direction: row; flex-wrap: wrap; align-items: center; border-right: 0; border-bottom: 1px solid var(--linea); padding: .8rem 1rem; gap: .8rem; }
+  .lateral img { width: 90px; }
+  .lateral nav { display: flex; flex-wrap: wrap; }
+  .lateral .usuario { display: none; }
+  .principal { padding: 1.2rem 1rem 2rem; }
+  .columnas { grid-template-columns: 1fr; }
+  .semana-grid { grid-template-columns: 1fr; }
+  .col-dia { min-height: 0; }
+  .estado-cierre { margin-left: 0; width: 100%; }
+}
+</style>
+</head>
+<body>
+
+<div class="mock-barra" role="toolbar" aria-label="Pantallas del mockup">
+  <strong>Mockup</strong>
+  <button data-vista="v-semana" aria-pressed="true">Empleado: mi semana</button>
+  <button data-vista="v-registro" aria-pressed="false">Empleado: primer ingreso</button>
+  <span class="sep"></span>
+  <button data-vista="v-pedidos" aria-pressed="false">Tasty: pedidos del día</button>
+  <button data-vista="v-fechas" aria-pressed="false">Tasty: menú de la semana</button>
+  <button data-vista="v-platos" aria-pressed="false">Tasty: platos</button>
+</div>
+
+<!-- ===================== EMPLEADO: MI SEMANA ===================== -->
+<main id="v-semana" class="vista activa">
+  <div class="emp">
+    <header class="emp-header">
+      <img src="assets/logo.png" alt="Tasty Lunch">
+      <div class="emp-quien"><b>Hola, Carla</b>ACME</div>
+    </header>
+
+    <section class="semana-cab" aria-labelledby="titulo-semana">
+      <h1 id="titulo-semana">Tu semana</h1>
+      <div class="semana-nav">
+        <button aria-label="Semana anterior">‹</button>
+        <span>Del 14 al 18 de diciembre</span>
+        <button aria-label="Semana siguiente">›</button>
+      </div>
+    </section>
+
+    <p class="resumen" id="resumen">Te faltan elegir 2 días.</p>
+
+    <ol class="dias" id="dias"></ol>
+
+    <p class="emp-ayuda">Podés elegir o cambiar tu vianda hasta las 17:00 de dos días hábiles antes de la entrega. Después, escribinos por WhatsApp.</p>
+  </div>
+
+  <div class="velo" id="velo"></div>
+  <section class="hoja" id="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">
+    <div class="hoja-cab">
+      <div>
+        <h2 id="hoja-titulo">Martes 15</h2>
+        <p id="hoja-cierre">Podés cambiarla hasta el viernes 11 a las 17:00</p>
+      </div>
+      <button class="cerrar" id="cerrar" aria-label="Cerrar">×</button>
+    </div>
+    <form class="hoja-cuerpo" id="form-vianda">
+      <fieldset class="grupo">
+        <legend>Plato</legend>
+        <div id="lista-platos"></div>
+      </fieldset>
+      <fieldset class="grupo">
+        <legend>Guarnición</legend>
+        <p class="nota" id="nota-guarni"></p>
+        <div id="lista-guarni"></div>
+      </fieldset>
+    </form>
+    <div class="hoja-pie">
+      <button class="btn btn-principal" id="guardar">Guardar vianda</button>
+      <button class="btn btn-suave" id="cancelar-vianda" hidden>No quiero vianda este día</button>
+    </div>
+  </section>
+</main>
+
+<!-- ===================== EMPLEADO: PRIMER INGRESO ===================== -->
+<main id="v-registro" class="vista">
+  <div class="registro">
+    <img src="assets/logo.png" alt="Tasty Lunch">
+    <h1>Pedí tu vianda de la semana</h1>
+    <span class="empresa">ACME</span>
+    <p>Elegís tu almuerzo de lunes a viernes y te lo llevamos a la oficina.</p>
+    <div class="campo">
+      <label for="nombre">¿Cómo te llamás?</label>
+      <input id="nombre" autocomplete="name" placeholder="Nombre y apellido">
+      <small>Así va escrito en la etiqueta de tu vianda.</small>
+    </div>
+    <button class="btn btn-principal">Empezar</button>
+    <p style="font-size:.84rem">Este celular te va a recordar. Si cambiás de dispositivo, pedile tu link personal a tu empresa.</p>
+  </div>
+</main>
+
+<!-- ===================== TASTY: PEDIDOS DEL DÍA ===================== -->
+<main id="v-pedidos" class="vista">
+  <div class="panel">
+    <aside class="lateral">
+      <img src="assets/logo.png" alt="Tasty Lunch">
+      <nav aria-label="Panel">
+        <a href="#" aria-current="page">Pedidos</a>
+        <a href="#" data-ir="v-fechas">Menú de la semana</a>
+        <a href="#" data-ir="v-platos">Platos y guarniciones</a>
+        <a href="#">Empresas</a>
+        <a href="#">Feriados</a>
+        <a href="#">Usuarios</a>
+      </nav>
+      <div class="usuario"><b>rocio</b>Equipo Tasty</div>
+    </aside>
+
+    <section class="principal">
+      <div class="cab-pag">
+        <div>
+          <h1>Miércoles 16 de diciembre</h1>
+          <p class="sub">Entrega en ACME a las 12:30, Av. Siempreviva 742</p>
+        </div>
+        <div class="filtros">
+          <label class="solo-lectores" for="f-empresa">Empresa</label>
+          <select id="f-empresa"><option>ACME</option><option>Todas las empresas</option></select>
+          <label class="solo-lectores" for="f-fecha">Fecha</label>
+          <input id="f-fecha" type="date" value="2026-12-16">
+        </div>
+      </div>
+
+      <div class="acciones">
+        <button class="btn btn-marca btn-chico">Marcar todo entregado</button>
+        <button class="btn btn-suave btn-chico">Etiquetas (Word)</button>
+        <button class="btn btn-suave btn-chico">Hoja de reparto</button>
+        <button class="btn btn-suave btn-chico">Exportar Excel</button>
+        <p class="estado-cierre">Cerró el lunes 14 a las 17:00. <b>14 viandas</b></p>
+      </div>
+
+      <div class="columnas">
+        <div class="bloque">
+          <h2>Para cocina</h2>
+          <table class="consolidado">
+            <thead><tr><th>Plato</th><th class="n">Cant.</th></tr></thead>
+            <tbody>
+              <tr><td>Milanesa napolitana</td><td class="n">6</td></tr>
+              <tr class="sub"><td>Puré de calabaza 4, Ensalada 2</td><td></td></tr>
+              <tr><td>Pollo a la toscana</td><td class="n">4</td></tr>
+              <tr class="sub"><td>Arroz 3, Vegetales asados 1</td><td></td></tr>
+              <tr><td>Tarta de verdura</td><td class="n">3</td></tr>
+              <tr class="sub"><td>Sin guarnición 2, Ensalada 1</td><td></td></tr>
+              <tr><td>Estofado de osobuco</td><td class="n">1</td></tr>
+              <tr class="sub"><td>Puré de calabaza 1</td><td></td></tr>
+            </tbody>
+            <tfoot><tr><td>Total</td><td class="n">14</td></tr></tfoot>
+          </table>
+        </div>
+
+        <div class="bloque">
+          <h2>Por persona <small>15 pedidos, 1 cancelado</small></h2>
+          <table>
+            <thead><tr><th>Empleado</th><th>Vianda</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+            <tbody id="tabla-pedidos"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- ===================== TASTY: MENÚ DE LA SEMANA ===================== -->
+<main id="v-fechas" class="vista">
+  <div class="panel">
+    <aside class="lateral">
+      <img src="assets/logo.png" alt="Tasty Lunch">
+      <nav aria-label="Panel">
+        <a href="#" data-ir="v-pedidos">Pedidos</a>
+        <a href="#" aria-current="page">Menú de la semana</a>
+        <a href="#" data-ir="v-platos">Platos y guarniciones</a>
+        <a href="#">Empresas</a>
+        <a href="#">Feriados</a>
+        <a href="#">Usuarios</a>
+      </nav>
+      <div class="usuario"><b>rocio</b>Equipo Tasty</div>
+    </aside>
+
+    <section class="principal">
+      <div class="cab-pag">
+        <div>
+          <h1>Menú del 14 al 18 de diciembre</h1>
+          <p class="sub">Vale para todas las empresas. Arrancó con los fijos de la semana pasada.</p>
+        </div>
+        <div class="filtros">
+          <button class="btn btn-suave btn-chico" aria-label="Semana anterior">‹</button>
+          <button class="btn btn-suave btn-chico" aria-label="Semana siguiente">›</button>
+        </div>
+      </div>
+
+      <section class="menu-bloque" aria-labelledby="t-fijos">
+        <div class="menu-bloque-cab">
+          <h2 id="t-fijos">Fijos de la semana</h2>
+          <p>Se pueden pedir de lunes a viernes.</p>
+        </div>
+        <ul class="chips" id="chips-fijos"></ul>
+        <button class="agregar" data-destino="fijos">Agregar plato</button>
+      </section>
+
+      <section class="menu-bloque" aria-labelledby="t-especiales">
+        <div class="menu-bloque-cab">
+          <h2 id="t-especiales">Especiales de cada día</h2>
+          <p>Se suman a los fijos solo ese día.</p>
+        </div>
+        <div class="especiales" id="especiales"></div>
+      </section>
+
+      <section class="menu-bloque" aria-labelledby="t-entregas">
+        <div class="menu-bloque-cab">
+          <h2 id="t-entregas">Entregas de esta semana</h2>
+          <p>Qué días recibe cada empresa. Las guarniciones activas del catálogo se ofrecen todos los días.</p>
+        </div>
+        <table class="entregas">
+          <thead><tr><th>Empresa</th><th>Lun 14</th><th>Mar 15</th><th>Mié 16</th><th>Jue 17</th><th>Vie 18</th></tr></thead>
+          <tbody>
+            <tr><td>ACME</td>
+              <td><label class="toggle cerrado"><input type="checkbox" checked disabled><span>15 pedidos</span></label></td>
+              <td><label class="toggle cerrado"><input type="checkbox" checked disabled><span>13 pedidos</span></label></td>
+              <td><label class="toggle"><input type="checkbox" checked><span>14 pedidos</span></label></td>
+              <td><label class="toggle"><input type="checkbox"><span>Sin entrega</span></label></td>
+              <td><label class="toggle"><input type="checkbox" checked><span>9 pedidos</span></label></td></tr>
+            <tr><td>Globex</td>
+              <td><label class="toggle cerrado"><input type="checkbox" disabled><span>Sin entrega</span></label></td>
+              <td><label class="toggle cerrado"><input type="checkbox" checked disabled><span>6 pedidos</span></label></td>
+              <td><label class="toggle"><input type="checkbox"><span>Sin entrega</span></label></td>
+              <td><label class="toggle"><input type="checkbox" checked><span>3 pedidos</span></label></td>
+              <td><label class="toggle"><input type="checkbox"><span>Sin entrega</span></label></td></tr>
+          </tbody>
+          <tfoot><tr><td>Cierre</td><td>Vie 11, 17:00</td><td>Vie 11, 17:00</td><td>Hoy, 17:00</td><td>Mar 15, 17:00</td><td>Mié 16, 17:00</td></tr></tfoot>
+        </table>
+      </section>
+    </section>
+  </div>
+
+  <!-- Buscador del catálogo -->
+  <div class="velo" id="velo-buscar"></div>
+  <section class="buscador" id="buscador" role="dialog" aria-modal="true" aria-labelledby="buscador-titulo">
+    <div class="buscador-cab">
+      <h2 id="buscador-titulo">Agregar a los fijos</h2>
+      <button class="cerrar" id="cerrar-buscador" aria-label="Cerrar">×</button>
+    </div>
+    <label class="solo-lectores" for="q">Buscar plato</label>
+    <input id="q" class="buscar-input" placeholder="Buscar en el catálogo: pollo, tarta, light…" autocomplete="off">
+    <ul class="resultados" id="resultados"></ul>
+    <p class="buscador-pie">¿No está? <button class="link" data-ir-plato>Crear plato nuevo</button></p>
+  </section>
+</main>
+
+<!-- ===================== TASTY: PLATOS Y GUARNICIONES ===================== -->
+<main id="v-platos" class="vista">
+  <div class="panel">
+    <aside class="lateral">
+      <img src="assets/logo.png" alt="Tasty Lunch">
+      <nav aria-label="Panel">
+        <a href="#" data-ir="v-pedidos">Pedidos</a>
+        <a href="#" data-ir="v-fechas">Menú de la semana</a>
+        <a href="#" aria-current="page">Platos y guarniciones</a>
+        <a href="#">Empresas</a>
+        <a href="#">Feriados</a>
+        <a href="#">Usuarios</a>
+      </nav>
+      <div class="usuario"><b>rocio</b>Equipo Tasty</div>
+    </aside>
+
+    <section class="principal">
+      <div class="cab-pag">
+        <div>
+          <h1>Platos y guarniciones</h1>
+          <p class="sub" id="cuenta-platos"></p>
+        </div>
+        <div class="filtros">
+          <div class="pestanias" role="tablist">
+            <button role="tab" aria-selected="true">Platos</button>
+            <button role="tab" aria-selected="false">Guarniciones</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="acciones">
+        <button class="btn btn-marca btn-chico" id="nuevo-plato">Agregar plato</button>
+        <label class="solo-lectores" for="filtro-platos">Buscar</label>
+        <input id="filtro-platos" class="buscar-chico" placeholder="Buscar plato">
+        <select id="filtro-tipo" aria-label="Tipo"><option value="">Todos los tipos</option><option>Clásico</option><option>Light</option><option>Tarta</option></select>
+      </div>
+
+      <div class="catalogo-layout">
+        <table class="catalogo">
+          <thead><tr><th>Plato</th><th>Tipo</th><th>Proteína</th><th>Guarnición por defecto</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+          <tbody id="tabla-platos"></tbody>
+        </table>
+
+        <form class="ficha" id="ficha" hidden>
+          <h2 id="ficha-titulo">Plato nuevo</h2>
+          <div class="campo"><label for="p-nombre">Nombre</label><input id="p-nombre" required placeholder="Ej.: Pollo al verdeo"></div>
+          <div class="campo"><label for="p-desc">Descripción corta</label><input id="p-desc" placeholder="Ej.: Pata y muslo, con salsa de verdeo"><small>La ve el empleado debajo del nombre.</small></div>
+          <div class="dos">
+            <div class="campo"><label for="p-tipo">Tipo</label><select id="p-tipo"><option>Clásico</option><option>Light</option><option>Tarta</option></select></div>
+            <div class="campo"><label for="p-prot">Proteína</label><select id="p-prot"><option>Vegetariano</option><option>Pollo</option><option>Cerdo</option><option>Carne</option><option>Pescado</option></select></div>
+          </div>
+          <div class="campo"><label for="p-guarni">Guarnición por defecto</label><select id="p-guarni"></select></div>
+          <label class="check"><input type="checkbox" id="p-activo" checked> Disponible para armar menús</label>
+          <div class="ficha-botones">
+            <button class="btn btn-marca btn-chico" type="submit">Guardar plato</button>
+            <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button>
+          </div>
+        </form>
+      </div>
+    </section>
+  </div>
+</main>
+
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Navegación del mockup ---------- */
+const botones = document.querySelectorAll(".mock-barra button");
+function mostrar(id) {
+  document.querySelectorAll(".vista").forEach(v => v.classList.toggle("activa", v.id === id));
+  botones.forEach(b => b.setAttribute("aria-pressed", b.dataset.vista === id));
+  window.scrollTo(0, 0);
+}
+botones.forEach(b => b.addEventListener("click", () => mostrar(b.dataset.vista)));
+document.querySelectorAll("[data-ir]").forEach(a => a.addEventListener("click", e => { e.preventDefault(); mostrar(a.dataset.ir); }));
+
+/* ---------- Datos de ejemplo (catálogo tomado del Excel del menú) ---------- */
+const GUARNI = {
+  pure: "Puré de calabaza", papas: "Papas asadas", batatas: "Batatas asadas", pureBatata: "Puré de batata",
+  vegetales: "Vegetales asados", arroz: "Arroz blanco", ensalada: "Ensalada de lechuga y tomate",
+  pureMixto: "Puré mixto", brocoli: "Brócoli salteado",
+};
+const CATALOGO = [
+  { id: "mila", nombre: "Milanesa napolitana", tipo: "Clásico", prot: "Carne", desc: "De carne o de pollo, a elección", def: "pure", activo: true },
+  { id: "toscana", nombre: "Pollo a la toscana", tipo: "Clásico", prot: "Pollo", desc: "Crema de espinaca, tomate y queso", def: "arroz", activo: true },
+  { id: "verdeo", nombre: "Pollo al verdeo", tipo: "Clásico", prot: "Pollo", desc: "Pata y muslo", def: "papas", activo: true },
+  { id: "pastel", nombre: "Pastel de papa", tipo: "Clásico", prot: "Carne", desc: "", def: null, activo: true },
+  { id: "osobuco", nombre: "Estofado de osobuco", tipo: "Clásico", prot: "Carne", desc: "", def: "pure", activo: true },
+  { id: "costillitas", nombre: "Costillitas de cerdo al limón", tipo: "Clásico", prot: "Cerdo", desc: "", def: "pureBatata", activo: true },
+  { id: "barbacoa", nombre: "Cerdo a la barbacoa", tipo: "Clásico", prot: "Cerdo", desc: "", def: "batatas", activo: true },
+  { id: "tortillaPapa", nombre: "Tortilla de papa", tipo: "Clásico", prot: "Vegetariano", desc: "", def: null, activo: true },
+  { id: "arrollado", nombre: "Arrollado de pollo", tipo: "Light", prot: "Pollo", desc: "Relleno de vegetales", def: "vegetales", activo: true },
+  { id: "budin", nombre: "Budín de calabaza, espinaca y queso", tipo: "Light", prot: "Vegetariano", desc: "", def: "ensalada", activo: true },
+  { id: "acelga", nombre: "Tortilla de acelga", tipo: "Light", prot: "Vegetariano", desc: "", def: "ensalada", activo: true },
+  { id: "souffle", nombre: "Soufflé de zapallitos", tipo: "Light", prot: "Vegetariano", desc: "", def: null, activo: false },
+  { id: "tarta", nombre: "Tarta de verdura", tipo: "Tarta", prot: "Vegetariano", desc: "", def: null, activo: true },
+];
+/* Menú de la semana: fijos + especiales por día (0 = lunes) */
+const SEMANA = {
+  fijos: ["mila", "toscana", "tarta", "pastel", "budin", "tortillaPapa"],
+  especiales: [["verdeo"], ["osobuco"], ["osobuco", "costillitas"], ["barbacoa"], ["arrollado"]],
+};
+const DIAS_PANEL = [
+  { titulo: "Lunes 14", cierre: "Cerró el viernes 11", cerrado: true },
+  { titulo: "Martes 15", cierre: "Cerró el viernes 11", cerrado: true },
+  { titulo: "Miércoles 16", cierre: "Cierra hoy a las 17:00" },
+  { titulo: "Jueves 17", cierre: "Cierra el martes 15 a las 17:00" },
+  { titulo: "Viernes 18", cierre: "Cierra el miércoles 16 a las 17:00" },
+];
+const plato = id => CATALOGO.find(p => p.id === id);
+const WHATSAPP = "5491126768006";
+
+const dias = [
+  { nombre: "Lunes", num: 14, estado: "elegido", plato: "mila", guarni: "pure", cierre: "Cerró el viernes 11", cerrado: true },
+  { nombre: "Martes", num: 15, estado: "vacio", cerrado: true, cierre: "Cerró el viernes 11" },
+  { nombre: "Miércoles", num: 16, estado: "elegido", plato: "toscana", guarni: "arroz", cierre: "Cierra hoy a las 17:00", urgente: true },
+  { nombre: "Jueves", num: 17, estado: "sin-entrega" },
+  { nombre: "Viernes", num: 18, estado: "vacio", cierre: "Cierra el miércoles 16 a las 17:00" },
+];
+
+const nombrePlato = id => plato(id).nombre;
+const textoGuarni = id => id ? `con ${GUARNI[id].toLowerCase()}` : "sin guarnición";
+
+function linkWhatsapp(d) {
+  const msg = `Hola Tasty, soy Carla de ACME. Quiero hacer un cambio en mi vianda del ${d.nombre.toLowerCase()} ${d.num}.`;
+  return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(msg)}`;
+}
+
+const ICONO_WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>';
+
+function render() {
+  const ol = document.getElementById("dias");
+  ol.innerHTML = "";
+  dias.forEach((d, i) => {
+    const li = document.createElement("li");
+    li.className = "dia" + (d.cerrado ? " cerrado" : "") + (d.estado === "sin-entrega" ? " sin-entrega" : "");
+    let cuerpo;
+    if (d.estado === "sin-entrega") {
+      cuerpo = `<p class="sin-entrega-txt">No hay entrega este día.</p>`;
+    } else if (d.estado === "elegido") {
+      cuerpo = `<button class="etiqueta" data-i="${i}" ${d.cerrado ? "disabled" : ""} aria-label="${d.cerrado ? "" : "Cambiar "}vianda del ${d.nombre.toLowerCase()}: ${nombrePlato(d.plato)} ${textoGuarni(d.guarni)}">
+          <span class="plato">${nombrePlato(d.plato)}</span><span class="guarni">${textoGuarni(d.guarni)}</span></button>`;
+    } else if (d.cerrado) {
+      cuerpo = `<p class="sin-entrega-txt">No pediste vianda para este día.</p>`;
+    } else {
+      cuerpo = `<button class="vacio" data-i="${i}"><span class="t">Elegí tu vianda</span><span class="s">Todavía no pediste para este día</span></button>`;
+    }
+    let pie = "";
+    if (d.cierre) {
+      if (d.cerrado) {
+        pie = `<div class="dia-pie">${d.cierre}.</div><a class="btn-wa" href="${linkWhatsapp(d)}" target="_blank" rel="noopener">${ICONO_WA}¿Necesitás un cambio? Escribinos</a>`;
+      } else {
+        pie = `<div class="dia-pie"><span class="cierre ${d.urgente ? "" : "lejos"}">${d.cierre}</span>${d.estado === "elegido" ? `<button class="link" data-i="${i}">Cambiar</button>` : ""}</div>`;
+      }
+    }
+    li.innerHTML = `<div class="dia-fecha"><div class="nombre">${d.nombre.slice(0, 3)}</div><div class="num">${d.num}</div></div><div>${cuerpo}${pie}</div>`;
+    ol.appendChild(li);
+  });
+  ol.querySelectorAll("[data-i]").forEach(b => b.addEventListener("click", () => abrir(+b.dataset.i)));
+
+  const faltan = dias.filter(d => d.estado === "vacio" && !d.cerrado).length;
+  document.getElementById("resumen").textContent = faltan
+    ? `Te ${faltan === 1 ? "falta elegir 1 día" : `faltan elegir ${faltan} días`} de esta semana.`
+    : "Ya elegiste todas tus viandas de esta semana.";
+}
+
+/* ---------- Hoja para elegir ---------- */
+let diaActual = null;
+const hoja = document.getElementById("hoja"), velo = document.getElementById("velo");
+
+function abrir(i) {
+  diaActual = i;
+  const d = dias[i];
+  document.getElementById("hoja-titulo").textContent = `${d.nombre} ${d.num}`;
+  document.getElementById("hoja-cierre").textContent =
+    d.cierre.replace("Cierra", d.estado === "elegido" ? "Podés cambiarla hasta" : "Podés elegirla hasta");
+  const platoSel = d.plato || null;
+  const opcionPlato = (p, especial) => `
+    <label class="opcion"><input type="radio" name="plato" value="${p.id}" ${p.id === platoSel ? "checked" : ""}>
+      <span>${p.nombre}${especial ? '<span class="especial">Solo hoy</span>' : ""}${p.desc ? `<span class="det">${p.desc}</span>` : ""}</span></label>`;
+  const especiales = SEMANA.especiales[i].map(plato).filter(p => p.activo);
+  const fijos = SEMANA.fijos.map(plato).filter(p => p.activo && !SEMANA.especiales[i].includes(p.id));
+  let html = "";
+  if (especiales.length) html += `<p class="subgrupo">Especiales del día</p>` + especiales.map(p => opcionPlato(p, true)).join("");
+  ["Clásico", "Light", "Tarta"].forEach(tipo => {
+    const delTipo = fijos.filter(p => p.tipo === tipo);
+    if (delTipo.length) html += `<p class="subgrupo">${tipo === "Tarta" ? "Tartas" : tipo === "Clásico" ? "Clásicos" : "Light"}</p>` + delTipo.map(p => opcionPlato(p, false)).join("");
+  });
+  document.getElementById("lista-platos").innerHTML = html;
+  pintarGuarni(platoSel, d.estado === "elegido" ? d.guarni : undefined);
+  document.querySelectorAll("input[name=plato]").forEach(r => r.addEventListener("change", () => pintarGuarni(r.value)));
+  document.getElementById("cancelar-vianda").hidden = d.estado !== "elegido";
+  velo.classList.add("abierto");
+  hoja.classList.add("abierta");
+  document.getElementById("cerrar").focus();
+}
+
+function pintarGuarni(platoId, elegida) {
+  const p = platoId ? plato(platoId) : null;
+  const sel = elegida !== undefined ? elegida : (p ? p.def : null);
+  const nota = document.getElementById("nota-guarni");
+  nota.textContent = p
+    ? (p.def ? `Viene con ${GUARNI[p.def].toLowerCase()}. Si querés, cambiala.` : "Este plato no trae guarnición. Podés sumar una.")
+    : "Primero elegí el plato.";
+  // Todas las guarniciones activas, con la del plato primero.
+  const ids = Object.keys(GUARNI).sort((a, b) => (b === p?.def) - (a === p?.def));
+  const opciones = [...ids.map(g => [g, GUARNI[g]]), ["", "Sin guarnición"]];
+  document.getElementById("lista-guarni").innerHTML = opciones.map(([id, n]) => `
+    <label class="opcion"><input type="radio" name="guarni" value="${id}" ${(sel || "") === id && p ? "checked" : ""} ${p ? "" : "disabled"}>
+      <span>${n}${p && id === p.def ? '<span class="det">La que trae el plato</span>' : ""}</span></label>`).join("");
+}
+
+function cerrarHoja() { velo.classList.remove("abierto"); hoja.classList.remove("abierta"); }
+document.getElementById("cerrar").addEventListener("click", cerrarHoja);
+velo.addEventListener("click", cerrarHoja);
+document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarHoja(); });
+
+function avisar(texto) {
+  const a = document.getElementById("aviso");
+  a.textContent = texto;
+  a.classList.add("visible");
+  setTimeout(() => a.classList.remove("visible"), 2400);
+}
+
+document.getElementById("guardar").addEventListener("click", () => {
+  const p = document.querySelector("input[name=plato]:checked");
+  if (!p) { avisar("Elegí un plato para guardar."); return; }
+  const g = document.querySelector("input[name=guarni]:checked");
+  const d = dias[diaActual];
+  d.estado = "elegido"; d.plato = p.value; d.guarni = g ? (g.value || null) : null;
+  cerrarHoja(); render();
+  avisar(`Vianda del ${d.nombre.toLowerCase()} guardada.`);
+});
+document.getElementById("cancelar-vianda").addEventListener("click", () => {
+  const d = dias[diaActual];
+  d.estado = "vacio"; d.plato = d.guarni = undefined;
+  cerrarHoja(); render();
+  avisar(`Ya no tenés vianda el ${d.nombre.toLowerCase()}.`);
+});
+
+/* ---------- Tabla de pedidos del panel ---------- */
+const pedidos = [
+  ["Ana López", "Milanesa napolitana", "Puré de calabaza", "confirmado"],
+  ["Beto Sosa", "Pollo a la toscana", "Arroz", "confirmado"],
+  ["Carla Gómez", "Pollo a la toscana", "Arroz", "confirmado"],
+  ["Diego Paz", "Tarta de verdura", "", "confirmado"],
+  ["Eva Ruiz", "Milanesa napolitana", "Ensalada", "confirmado", "tasty"],
+  ["Fede Ortiz", "Estofado de osobuco", "Puré de calabaza", "confirmado"],
+  ["Gabi Núñez", "Milanesa napolitana", "Puré de calabaza", "cancelado"],
+];
+document.getElementById("tabla-pedidos").innerHTML = pedidos.map(([n, p, g, e, por]) => `
+  <tr><td>${n}</td><td>${p}<br><span style="color:var(--marron-suave);font-size:.85rem">${g || "Sin guarnición"}</span></td>
+  <td><span class="chip ${e}">${e[0].toUpperCase() + e.slice(1)}</span>${por ? ' <span class="chip tasty" title="Cargado por Tasty">Tasty</span>' : ""}</td>
+  <td>${e === "cancelado" ? "" : '<button class="link fila-accion">Editar</button>'}</td></tr>`).join("");
+
+/* ---------- Menú de la semana ---------- */
+const chip = (id, quitable, nuevo) => {
+  const p = plato(id);
+  return `<li class="chip-plato${nuevo ? " nuevo" : ""}"><span>${p.nombre} <span class="tipo">${p.tipo}</span></span>${quitable ? `<button data-quitar="${id}" aria-label="Quitar ${p.nombre}">×</button>` : ""}</li>`;
+};
+let ultimoAgregado = null;
+
+function renderMenu() {
+  const ulFijos = document.getElementById("chips-fijos");
+  ulFijos.innerHTML = SEMANA.fijos.map(id => chip(id, true, ultimoAgregado === `fijos:${id}`)).join("");
+  ulFijos.querySelectorAll("[data-quitar]").forEach(b => b.addEventListener("click", () => {
+    SEMANA.fijos = SEMANA.fijos.filter(x => x !== b.dataset.quitar);
+    avisar(`Quitaste ${plato(b.dataset.quitar).nombre} de los fijos.`);
+    renderMenu();
+  }));
+
+  const cont = document.getElementById("especiales");
+  cont.innerHTML = DIAS_PANEL.map((d, i) => `
+    <div class="esp-dia${d.cerrado ? " cerrado" : ""}">
+      <h3>${d.titulo}</h3>
+      <p class="c">${d.cierre}</p>
+      <ul class="chips">${SEMANA.especiales[i].map(id => chip(id, !d.cerrado, ultimoAgregado === `${i}:${id}`)).join("") || '<li class="c">Sin especiales</li>'}</ul>
+      <button class="agregar" data-destino="${i}">Agregar especial</button>
+    </div>`).join("");
+  cont.querySelectorAll("[data-quitar]").forEach(b => b.addEventListener("click", () => {
+    const i = [...cont.children].indexOf(b.closest(".esp-dia"));
+    SEMANA.especiales[i] = SEMANA.especiales[i].filter(x => x !== b.dataset.quitar);
+    renderMenu();
+  }));
+  document.querySelectorAll("#v-fechas [data-destino]").forEach(b => b.onclick = () => abrirBuscador(b.dataset.destino));
+  ultimoAgregado = null;
+}
+
+/* ---------- Buscador del catálogo ---------- */
+const buscador = document.getElementById("buscador"), veloBuscar = document.getElementById("velo-buscar");
+const q = document.getElementById("q");
+let destino = "fijos";
+const normalizar = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+function listaDestino() { return destino === "fijos" ? SEMANA.fijos : SEMANA.especiales[+destino]; }
+
+function abrirBuscador(dest) {
+  destino = dest;
+  document.getElementById("buscador-titulo").textContent =
+    dest === "fijos" ? "Agregar a los fijos" : `Especial del ${DIAS_PANEL[+dest].titulo.toLowerCase()}`;
+  q.value = "";
+  pintarResultados();
+  veloBuscar.classList.add("abierto");
+  buscador.classList.add("abierto");
+  q.focus();
+}
+function cerrarBuscador() { veloBuscar.classList.remove("abierto"); buscador.classList.remove("abierto"); }
+
+function pintarResultados() {
+  const t = normalizar(q.value.trim());
+  const lista = listaDestino();
+  const res = CATALOGO.filter(p => p.activo && (!t || normalizar(`${p.nombre} ${p.tipo} ${p.prot}`).includes(t)));
+  document.getElementById("resultados").innerHTML = res.length
+    ? res.map(p => `<li><button data-agregar="${p.id}" ${lista.includes(p.id) ? "disabled" : ""}>
+        <span>${p.nombre}</span><span class="${lista.includes(p.id) ? "ya" : "det"}">${lista.includes(p.id) ? "Ya está" : `${p.tipo}, ${p.prot}`}</span></button></li>`).join("")
+    : `<li class="buscador-pie" style="border:0">No hay platos que coincidan con "${q.value}".</li>`;
+  document.querySelectorAll("[data-agregar]").forEach(b => b.addEventListener("click", () => {
+    listaDestino().push(b.dataset.agregar);
+    ultimoAgregado = `${destino}:${b.dataset.agregar}`;
+    renderMenu();
+    pintarResultados();
+    avisar(`Agregaste ${plato(b.dataset.agregar).nombre}.`);
+  }));
+}
+q.addEventListener("input", pintarResultados);
+document.getElementById("cerrar-buscador").addEventListener("click", cerrarBuscador);
+veloBuscar.addEventListener("click", cerrarBuscador);
+document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarBuscador(); });
+document.querySelector("[data-ir-plato]").addEventListener("click", () => {
+  const nombre = q.value.trim();
+  cerrarBuscador();
+  mostrar("v-platos");
+  abrirFicha(null, nombre);
+});
+
+/* ---------- Catálogo de platos ---------- */
+const filtroTxt = document.getElementById("filtro-platos"), filtroTipo = document.getElementById("filtro-tipo");
+function renderCatalogo() {
+  const t = normalizar(filtroTxt.value.trim()), tipo = filtroTipo.value;
+  const filas = CATALOGO
+    .filter(p => (!t || normalizar(p.nombre).includes(t)) && (!tipo || p.tipo === tipo))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+  document.getElementById("tabla-platos").innerHTML = filas.map(p => `
+    <tr class="${p.activo ? "" : "pausado"}">
+      <td>${p.nombre}${p.desc ? `<span class="det">${p.desc}</span>` : ""}</td>
+      <td>${p.tipo}</td><td>${p.prot}</td><td>${p.def ? GUARNI[p.def] : "Ninguna"}</td>
+      <td><span class="estado-plato">${p.activo ? "Disponible" : "Pausado"}</span></td>
+      <td><button class="link" data-editar="${p.id}">Editar</button></td>
+    </tr>`).join("");
+  document.querySelectorAll("[data-editar]").forEach(b => b.addEventListener("click", () => abrirFicha(b.dataset.editar)));
+  const activos = CATALOGO.filter(p => p.activo).length;
+  document.getElementById("cuenta-platos").textContent =
+    `${CATALOGO.length} platos, ${activos} disponibles para armar menús. Las guarniciones activas se ofrecen siempre.`;
+}
+filtroTxt.addEventListener("input", renderCatalogo);
+filtroTipo.addEventListener("change", renderCatalogo);
+
+const ficha = document.getElementById("ficha");
+let editando = null;
+document.getElementById("p-guarni").innerHTML =
+  `<option value="">Ninguna</option>` + Object.entries(GUARNI).map(([id, n]) => `<option value="${id}">${n}</option>`).join("");
+
+function abrirFicha(id, nombre = "") {
+  editando = id;
+  const p = id ? plato(id) : { nombre, desc: "", tipo: "Clásico", prot: "Vegetariano", def: null, activo: true };
+  document.getElementById("ficha-titulo").textContent = id ? "Editar plato" : "Plato nuevo";
+  document.getElementById("p-nombre").value = p.nombre;
+  document.getElementById("p-desc").value = p.desc;
+  document.getElementById("p-tipo").value = p.tipo;
+  document.getElementById("p-prot").value = p.prot;
+  document.getElementById("p-guarni").value = p.def || "";
+  document.getElementById("p-activo").checked = p.activo;
+  ficha.hidden = false;
+  document.getElementById("p-nombre").focus();
+}
+document.getElementById("nuevo-plato").addEventListener("click", () => abrirFicha(null));
+document.getElementById("cerrar-ficha").addEventListener("click", () => { ficha.hidden = true; });
+ficha.addEventListener("submit", e => {
+  e.preventDefault();
+  const datos = {
+    nombre: document.getElementById("p-nombre").value.trim(),
+    desc: document.getElementById("p-desc").value.trim(),
+    tipo: document.getElementById("p-tipo").value,
+    prot: document.getElementById("p-prot").value,
+    def: document.getElementById("p-guarni").value || null,
+    activo: document.getElementById("p-activo").checked,
+  };
+  if (!datos.nombre) return;
+  if (editando) Object.assign(plato(editando), datos);
+  else CATALOGO.push({ id: "p" + Date.now(), ...datos });
+  ficha.hidden = true;
+  renderCatalogo();
+  avisar(editando ? `Guardaste los cambios de ${datos.nombre}.` : `Agregaste ${datos.nombre} al catálogo.`);
+});
+
+render();
+renderMenu();
+renderCatalogo();
+</script>
+</body>
+</html>

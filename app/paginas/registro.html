@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pedí tu vianda · Tasty Lunch</title>
+<link rel="icon" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/tasty.css">
+<script type="module" src="/static/js/registro.js"></script>
+</head>
+<body>
+<main class="registro">
+  <img src="/static/img/logo.png" alt="Tasty Lunch">
+
+  <p id="cargando">Un momento…</p>
+
+  <form id="form-registro" hidden novalidate>
+    <h1>Pedí tu vianda de la semana</h1>
+    <span class="empresa" id="empresa"></span>
+    <p>Elegís tu almuerzo de lunes a viernes y te lo llevamos a la oficina.</p>
+    <div class="campo">
+      <label for="nombre">¿Cómo te llamás?</label>
+      <input id="nombre" name="nombre" autocomplete="name" placeholder="Nombre y apellido" required minlength="2" maxlength="120">
+      <small>Así va escrito en la etiqueta de tu vianda.</small>
+    </div>
+    <p class="error-txt" id="error-registro" role="alert"></p>
+    <button class="btn btn-principal" type="submit" id="empezar">Empezar</button>
+    <p class="det">Este dispositivo te va a recordar. Si cambiás de celular o de computadora, pedile tu link personal a tu empresa.</p>
+  </form>
+
+  <section id="invalido" hidden>
+    <h1>Este link no funciona</h1>
+    <p id="invalido-txt"></p>
+  </section>
+</main>
+</body>
+</html>

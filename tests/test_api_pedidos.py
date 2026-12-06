@@ -94,6 +94,8 @@ def test_solo_opciones_del_menu_del_dia(client, base):
     fe = base.abrir("2026-12-16")
     fuera_de_menu = client.post("/api/platos", json={"nombre": "Bife"}).json()
     assert pedir(client, base.ana, fe["id"], plato_id=fuera_de_menu["id"]).status_code == 422
+    # Todas las guarniciones activas se ofrecen; una pausada no.
+    client.patch(f"/api/guarniciones/{base.arroz['id']}", json={"activa": False})
     r = pedir(
         client, base.ana, fe["id"], plato_id=base.milanesa["id"], guarnicion_id=base.arroz["id"]
     )

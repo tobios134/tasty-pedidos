@@ -135,12 +135,15 @@ def base(client):
     b.beto = post(f"/api/empresas/{b.empresa['id']}/empleados", {"nombre": "Beto"})
     b.zoe = post(f"/api/empresas/{b.otra_empresa['id']}/empleados", {"nombre": "Zoe"})
 
+    # Menú común: milanesa y tarta fijas la semana del 14/12 (se copian a las siguientes).
+    r = client.put(
+        "/api/menu/semanas/2026-12-14/fijos",
+        json={"plato_ids": [b.milanesa["id"], b.tarta["id"]]},
+    )
+    assert r.status_code == 200, r.text
+
     def abrir(fecha, empresa=None, **extra):
-        cuerpo = {
-            "fecha": fecha,
-            "plato_ids": [b.milanesa["id"], b.tarta["id"]],
-            "guarnicion_ids": [b.ensalada["id"]],
-        } | extra
+        cuerpo = {"fecha": fecha} | extra
         return post(f"/api/empresas/{(empresa or b.empresa)['id']}/fechas", cuerpo)
 
     b.abrir = abrir

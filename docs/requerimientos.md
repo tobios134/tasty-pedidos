@@ -1,6 +1,6 @@
 # Tasty Lunch · Portal de pedidos para empresas clientas
 
-Documento de requerimientos (versión 0.1, 2026-12-06). Surge de la entrevista inicial con Rocío Rivera.
+Documento de requerimientos (versión 0.2, 2026-12-06). Surge de la entrevista inicial con Rocío Rivera.
 
 ## 1. Idea general
 
@@ -8,7 +8,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 
 ## 2. Alcance
 
-**Dentro:** empresas, empleados, menú por fecha, pedido semanal (lunes a viernes), cierre automático, panel Tasty, consolidados, etiquetas, exportación, despliegue con tests y CI.
+**Dentro:** empresas, empleados, menú semanal común (fijos y especiales), pedido semanal (lunes a viernes), cierre automático, panel Tasty, consolidados, etiquetas, exportación, despliegue con tests y CI.
 
 **Fuera (por ahora):** precios, totales y cobros; emails y notificaciones; restricciones alimentarias y notas por vianda; migración de los Excel actuales (se empieza de cero); dominio propio; pago online.
 
@@ -31,9 +31,10 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RF-06. El admin de empresa y Tasty pueden dar de baja empleados.
 
 **Menú y fechas de entrega**
-- RF-07. Tasty mantiene un catálogo de platos y guarniciones (activos o inactivos).
-- RF-08. Tasty abre una fecha de entrega para una empresa, con un subconjunto del catálogo disponible ese día.
-- RF-09. Se pueden abrir varias fechas a la vez (por ejemplo, la semana completa) y copiar el menú de otra fecha.
+- RF-07. Tasty mantiene desde el panel un catálogo de platos (nombre, descripción corta, tipo, proteína, guarnición por defecto, disponible o pausado) y de guarniciones (activas o pausadas).
+- RF-08. Hay **un solo menú para todas las empresas**, armado por semana: **fijos de la semana** (se pueden pedir de lunes a viernes) y **especiales de cada día** (se suman a los fijos solo esa fecha). Una semana nueva arranca con los fijos de la última semana armada.
+- RF-08b. Todas las guarniciones activas se ofrecen todos los días.
+- RF-09. Tasty define qué días recibe entrega cada empresa (una tabla empresas × días de la semana). Una entrega sin pedidos se puede quitar.
 
 **Pedidos**
 - RF-10. El empleado ve la semana de lunes a viernes y, para cada día abierto, elige **un plato y una guarnición**.
@@ -57,7 +58,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RN-09. Los feriados los carga Tasty en una tabla de feriados (sembrada una vez por año). No se puede abrir una fecha de entrega en feriado y los cierres se calculan según RN-01. Tasty puede ajustar a mano el cierre de una fecha puntual.
 - RN-02. Un empleado tiene como máximo un pedido activo por fecha de entrega.
 - RN-03. Solo se pide sobre fechas abiertas por Tasty para la empresa del empleado.
-- RN-04. Solo se pueden elegir platos y guarniciones habilitados para esa fecha.
+- RN-04. Solo se pueden elegir los platos del menú de ese día (especiales del día y fijos de la semana, disponibles) y guarniciones activas. No se puede sacar del menú un plato que ya tiene pedidos activos ese día.
 - RN-05. Cancelar no borra el pedido: pasa a estado Cancelado y queda en el historial.
 - RN-06. Un empleado dado de baja no puede crear ni modificar pedidos, pero sus pedidos anteriores se conservan.
 - RN-07. Un admin de empresa solo ve datos de su empresa.
@@ -78,7 +79,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 
 1. **Empleado carga su semana:** abre el link, se identifica, ve lunes a viernes, elige plato y guarnición en los días abiertos y confirma.
 2. **Empleado modifica o cancela:** antes del cierre cambia su elección o la cancela.
-3. **Tasty abre la semana:** crea las fechas para una empresa, define el menú de cada día y verifica el cierre.
+3. **Tasty arma la semana:** revisa los fijos (que vienen de la semana anterior), suma los especiales de cada día y marca qué días recibe cada empresa.
 4. **Tasty prepara la cocina:** al cierre, descarga el consolidado, las etiquetas y el listado de reparto.
 5. **Tasty corrige fuera de plazo:** carga o cambia un pedido a pedido de un empleado por WhatsApp.
 6. **Tasty marca entregas:** pasa los pedidos del día a Entregado.
@@ -89,11 +90,12 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - `empresa` (id, nombre, direccion, horario_entrega, token_invitacion, activa)
 - `usuario_interno` (id, usuario, password_hash, rol: `tasty` | `admin_empresa`, empresa_id nullable)
 - `empleado` (id, empresa_id, nombre, token_acceso, activo)
-- `plato` (id, nombre, tipo, proteina, guarnicion_default_id nullable, activo)
+- `plato` (id, nombre, tipo, proteina, descripcion, guarnicion_default_id nullable, activo)
 - `guarnicion` (id, nombre, tipo, activa)
 - `fecha_entrega` (id, empresa_id, fecha, hora_entrega, cierre_at, cierre_manual): si `cierre_manual` es falso, el cierre se recalcula al cargar o quitar feriados
 - `feriado` (fecha, descripcion)
-- `menu_platos` (fecha_entrega_id, plato_id) y `menu_guarniciones` (fecha_entrega_id, guarnicion_id): opciones habilitadas ese día
+- `menu_semana` (lunes) y `menu_fijos` (lunes, plato_id): fijos de cada semana, comunes a todas las empresas
+- `especial` (fecha, plato_id): platos que se suman al menú solo esa fecha
 - `pedido` (id, empleado_id, fecha_entrega_id, plato_id, guarnicion_id nullable, estado, creado_at, actualizado_at, creado_por)
   - Índice único parcial `(empleado_id, fecha_entrega_id)` donde `estado != 'cancelado'`.
   - `guarnicion_id` es opcional: por defecto se usa la del plato, y el empleado puede cambiarla o pedir sin guarnición.
@@ -106,7 +108,7 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 
 - **Backend:** FastAPI, SQLAlchemy, Alembic, pydantic-settings, PyJWT, pwdlib (Argon2), mismo stack que el TP.
 - **Base de datos:** SQLite (un archivo) en disco persistente.
-- **Frontend:** páginas servidas por la misma app, adaptadas a celular.
+- **Frontend:** páginas HTML, CSS y JavaScript servidas por la misma app, sin paso de compilación. Empleados: celular primero, línea "viandas" de la guía de estilo. Panel de Tasty: computadora primero, línea "marca".
 - **Hosting:** contenedor en un servicio con disco persistente (Render o Fly.io, a confirmar con precios vigentes). URL del propio servicio, sin dominio propio.
 - **CI/CD:** GitHub Actions (ruff, pytest con cobertura, build de Docker) y despliegue automático.
 - **Documentación de la API:** Swagger en `/docs`, restringido o desactivado en producción.
@@ -125,6 +127,15 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - Tasty y los admins de empresa usan JWT con vencimiento de 12 h. Las contraseñas se guardan con Argon2.
 - El primer usuario de Tasty se crea por consola (`python -m app.cli crear-usuario-tasty`).
 - Pendiente para más adelante: limitar intentos de login (hoy Argon2 ya hace costoso el ataque por fuerza bruta, pero no hay bloqueo).
+
+## 10c. Decisiones de la Etapa 4 (frontend)
+
+- Diseño a partir de un mockup aprobado (`docs/mockup/index.html`) con la paleta y tipografías de la guía de estilo (Now para títulos y datos, Helvetica World para texto, solo peso Regular). Sin fotos de platos por ahora.
+- La vianda elegida se muestra como una etiqueta marrón; el día sin elegir, como un recuadro celeste punteado. El tag de cierre es verde pantano. Sin rojo en la línea viandas.
+- Pasado el cierre, el empleado ve un botón de WhatsApp (5491126768006) con el mensaje armado: nombre, empresa y día.
+- El panel guarda la sesión (JWT) en el navegador. El admin de empresa solo ve Pedidos y Empleados.
+- Seguridad de las páginas: solo recursos propios (Content-Security-Policy), `Referrer-Policy: no-referrer` para que los tokens de los links no viajen a otros sitios, y todo dato de la API se escapa antes de mostrarse.
+- Pendiente: mostrar en la semana del empleado que un día es feriado (hoy dice "No hay entrega este día").
 
 ## 11. Etapas propuestas
 

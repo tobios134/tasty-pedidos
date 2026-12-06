@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Panel · Tasty Lunch</title>
+<link rel="icon" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/tasty.css">
+<script type="module" src="/static/js/panel.js"></script>
+</head>
+<body>
+
+<main class="login" id="login" hidden>
+  <img src="/static/img/logo.png" alt="Tasty Lunch">
+  <h1>Panel de pedidos</h1>
+  <form id="form-login">
+    <div class="campo">
+      <label for="l-usuario">Usuario</label>
+      <input id="l-usuario" autocomplete="username" required autocapitalize="none">
+    </div>
+    <div class="campo">
+      <label for="l-password">Contraseña</label>
+      <input id="l-password" type="password" autocomplete="current-password" required>
+    </div>
+    <p class="error-txt" id="login-error" role="alert"></p>
+    <button class="btn btn-marca" type="submit">Entrar</button>
+  </form>
+</main>
+
+<div class="panel" id="app" hidden>
+  <aside class="lateral">
+    <img src="/static/img/logo.png" alt="Tasty Lunch">
+    <nav aria-label="Panel" id="nav"></nav>
+    <div class="usuario">
+      <b id="yo-usuario"></b><span id="yo-rol"></span>
+      <div class="acciones-usuario">
+        <button class="link" id="mi-password">Cambiar contraseña</button>
+        <button class="link" id="salir">Salir</button>
+      </div>
+    </div>
+  </aside>
+  <section class="principal" id="vista" tabindex="-1"></section>
+</div>
+
+<div class="velo" id="velo"></div>
+<section class="buscador" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-titulo">
+  <div class="buscador-cab">
+    <h2 id="modal-titulo"></h2>
+    <button class="cerrar" id="cerrar-modal" aria-label="Cerrar">×</button>
+  </div>
+  <div id="modal-cuerpo" class="modal-cuerpo"></div>
+</section>
+
+<div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+</body>
+</html>

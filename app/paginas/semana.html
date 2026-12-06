@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Tu semana · Tasty Lunch</title>
+<link rel="icon" href="/static/img/logo.png">
+<link rel="stylesheet" href="/static/css/tasty.css">
+<script type="module" src="/static/js/empleado.js"></script>
+</head>
+<body>
+<main class="emp">
+  <header class="emp-header">
+    <img src="/static/img/logo.png" alt="Tasty Lunch">
+    <div class="emp-quien" id="quien"></div>
+  </header>
+
+  <div id="cargando" class="emp-mensaje"><p>Cargando tu semana…</p></div>
+
+  <section class="emp-mensaje" id="sin-acceso" hidden>
+    <h1>Entrá con tu link</h1>
+    <p>Para pedir tu vianda, abrí el link que te pasó tu empresa. Si ya te registraste en otro dispositivo, pedile tu link personal a tu empresa o a Tasty.</p>
+  </section>
+
+  <section class="emp-mensaje" id="error" hidden>
+    <h1>No pudimos cargar tu semana</h1>
+    <p id="error-txt"></p>
+    <button class="btn btn-principal" id="reintentar">Probar de nuevo</button>
+  </section>
+
+  <div id="semana" hidden>
+    <section class="semana-cab" aria-labelledby="titulo-semana">
+      <h1 id="titulo-semana">Tu semana</h1>
+      <div class="semana-nav">
+        <button id="anterior" aria-label="Semana anterior">‹</button>
+        <span id="rango"></span>
+        <button id="siguiente" aria-label="Semana siguiente">›</button>
+      </div>
+    </section>
+
+    <p class="resumen" id="resumen"></p>
+    <ol class="dias" id="dias"></ol>
+
+    <p class="emp-ayuda">Podés elegir o cambiar tu vianda hasta las 17:00 de dos días hábiles antes de la entrega. Después, escribinos por WhatsApp.</p>
+    <p class="emp-pie"><button class="link" id="salir"></button></p>
+  </div>
+</main>
+
+<div class="velo" id="velo"></div>
+<section class="hoja" id="hoja" role="dialog" aria-modal="true" aria-labelledby="hoja-titulo">
+  <div class="hoja-cab">
+    <div>
+      <h2 id="hoja-titulo"></h2>
+      <p id="hoja-cierre"></p>
+    </div>
+    <button class="cerrar" id="cerrar" aria-label="Cerrar">×</button>
+  </div>
+  <form class="hoja-cuerpo" id="form-vianda">
+    <fieldset class="grupo">
+      <legend>Plato</legend>
+      <div id="lista-platos"></div>
+    </fieldset>
+    <fieldset class="grupo">
+      <legend>Guarnición</legend>
+      <p class="nota" id="nota-guarni"></p>
+      <div id="lista-guarni"></div>
+    </fieldset>
+  </form>
+  <div class="hoja-pie">
+    <button class="btn btn-principal" id="guardar">Guardar vianda</button>
+    <button class="btn btn-suave" id="cancelar-vianda" hidden>No quiero vianda este día</button>
+  </div>
+</section>
+</body>
+</html>

@@ -4,7 +4,27 @@
 
 Portal para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda de lunes a viernes, y para que el equipo de Tasty consulte, consolide y exporte los pedidos. Los requerimientos están en [docs/requerimientos.md](docs/requerimientos.md).
 
-**Estado:** Etapas 1 (base), 2 (núcleo) y 3 (acceso) completas. Todavía no hay frontend (Etapa 4).
+**Estado:** Etapas 1 (base), 2 (núcleo), 3 (acceso) y 4 (frontend) completas. Faltan las salidas para cocina y reparto (Etapa 5) y el despliegue (Etapa 6).
+
+## Páginas
+
+| Página | Para quién |
+|---|---|
+| `/` | Empleado: su semana de lunes a viernes. Elige plato y guarnición en una hoja que se abre desde abajo (pensado para celular). Pasado el cierre, botón de WhatsApp a Tasty. |
+| `/pedido/<empresa>/<token>` | Empleado nuevo: link de la empresa para registrarse con su nombre. |
+| `/acceso/<token>` | Empleado en otro dispositivo: su link personal. |
+| `/panel` | Tasty (pedidos del día, menú de la semana, platos y guarniciones, empresas, feriados, usuarios) y admins de empresa (pedidos y empleados de su empresa). |
+
+Las páginas son HTML, CSS y JavaScript sin paso de compilación (`app/paginas` y `app/static`), con los colores y tipografías de la guía de estilo de Tasty. El diseño aprobado está en `docs/mockup/index.html`.
+
+## Cómo se arma el menú
+
+Hay **un solo menú para todas las empresas**:
+- **Fijos de la semana:** se pueden pedir de lunes a viernes. Una semana nueva arranca con los fijos de la anterior.
+- **Especiales de cada día:** se suman a los fijos solo esa fecha.
+- **Guarniciones:** todas las activas del catálogo se ofrecen todos los días; cada plato propone la suya por defecto.
+
+Cada empresa solo define qué días recibe entrega (tabla de entregas en "Menú de la semana").
 
 ## Cómo se entra
 
@@ -27,7 +47,8 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 | Tasty: empresas | `POST/GET /api/empresas`, `PATCH /api/empresas/{id}`, `POST /api/empresas/{id}/empleados` |
 | Tasty y admin de esa empresa | `GET /api/empresas/{id}`, `POST /api/empresas/{id}/regenerar-token`, `GET /api/empresas/{id}/empleados`, `PATCH /api/empleados/{id}`, `POST /api/empleados/{id}/regenerar-token`, `GET /api/pedidos` (el admin solo ve su empresa) |
 | Tasty: catálogo y feriados | `POST/GET /api/platos`, `PATCH /api/platos/{id}`, `POST/GET /api/guarniciones`, `PATCH /api/guarniciones/{id}`, `POST/GET /api/feriados`, `DELETE /api/feriados/{fecha}` |
-| Tasty: fechas de entrega | `POST/GET /api/empresas/{id}/fechas`, `GET/PATCH /api/fechas/{id}`, `POST /api/fechas/{id}/entregar` |
+| Tasty: menú | `GET /api/menu/semanas/{fecha}`, `PUT /api/menu/semanas/{fecha}/fijos`, `PUT /api/menu/dias/{fecha}/especiales`, `GET /api/menu/dias/{fecha}` |
+| Tasty: entregas | `POST/GET /api/empresas/{id}/fechas`, `GET/PATCH/DELETE /api/fechas/{id}`, `POST /api/fechas/{id}/entregar` |
 | Tasty: pedidos | `PUT /api/fechas/{id}/pedidos/{empleado_id}`, `POST /api/pedidos/{id}/cancelar`, `POST /api/pedidos/{id}/entregar` |
 | Público (links) | `GET/POST /api/invitacion/{token}`, `POST /api/acceso/{token}` |
 | Empleado (cookie o header `X-Empleado-Token`) | `GET /api/mi/semana?dia=`, `PUT /api/mi/pedidos/{fecha_id}`, `DELETE /api/mi/pedidos/{fecha_id}`, `POST /api/mi/salir` |
@@ -36,6 +57,7 @@ Reglas principales:
 - **Cierre:** 17:00 dos días antes de la entrega; si cae en fin de semana o feriado, pasa al día hábil anterior. Tasty puede fijarlo a mano por fecha.
 - **Guarnición por defecto:** si el pedido no indica guarnición se usa la del plato; `"guarnicion_id": null` pide sin guarnición.
 - **Errores:** `401` (sin sesión), `403` (sin permiso), `404` (no existe), `409` (conflicto con el estado actual), `422` (regla de negocio), con el motivo en `detail`.
+- **Menú:** no se puede sacar del menú un plato que ya tiene pedidos activos ese día, ni quitar una entrega con pedidos.
 
 ## Stack
 
@@ -54,7 +76,7 @@ copy .env.example .env
 .\.venv\Scripts\uvicorn.exe app.main:app --reload
 ```
 
-La app queda en http://127.0.0.1:8000 (documentación en `/docs`, chequeo en `/health`).
+La app queda en http://127.0.0.1:8000: el panel en `/panel`, la documentación en `/docs` y el chequeo en `/health`.
 
 ## Primer usuario de Tasty
 
@@ -64,7 +86,7 @@ Los usuarios de Tasty se crean desde la consola (pide la contraseña dos veces):
 .\.venv\Scripts\python.exe -m app.cli crear-usuario-tasty rocio
 ```
 
-En el contenedor: `docker exec -it <contenedor> python -m app.cli crear-usuario-tasty rocio`. Sin consola interactiva, se puede pasar la contraseña en la variable `TASTY_PASSWORD_INICIAL`. Después, Tasty crea al resto de los usuarios desde la API.
+En el contenedor: `docker exec -it <contenedor> python -m app.cli crear-usuario-tasty rocio`. Sin consola interactiva, se puede pasar la contraseña en la variable `TASTY_PASSWORD_INICIAL`. Después, Tasty crea al resto de los usuarios desde el panel.
 
 ## Tests y lint
 

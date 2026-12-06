@@ -96,13 +96,11 @@ def test_plato_y_guarnicion_duplicados(client, base):
 # ---------------------------------------------------------------- fechas de entrega
 
 
-def test_abrir_fecha_calcula_cierre_y_suma_guarnicion_default(client, base):
+def test_abrir_fecha_calcula_cierre(client, base):
     fe = base.abrir("2026-12-16")  # miércoles
     assert fe["cierre_at"] == "2026-12-14T17:00:00-03:00"  # lunes 17 h
     assert fe["cierre_manual"] is False
     assert fe["hora_entrega"] == "12:30:00"  # heredada de la empresa
-    nombres = {g["nombre"] for g in fe["guarniciones"]}
-    assert nombres == {"Ensalada", "Puré de calabaza"}  # el puré viene de la milanesa
 
 
 def test_lunes_cierra_el_viernes_anterior(client, base):
@@ -111,47 +109,37 @@ def test_lunes_cierra_el_viernes_anterior(client, base):
 
 def test_no_se_abre_fin_de_semana_ni_feriado(client, base):
     url = f"/api/empresas/{base.empresa['id']}/fechas"
-    cuerpo = {"plato_ids": [base.milanesa["id"]]}
-    assert client.post(url, json=cuerpo | {"fecha": "2026-12-19"}).status_code == 422
+    assert client.post(url, json={"fecha": "2026-12-19"}).status_code == 422
     client.post("/api/feriados", json={"fecha": "2026-12-25", "descripcion": "Navidad"})
-    assert client.post(url, json=cuerpo | {"fecha": "2026-12-25"}).status_code == 422
+    assert client.post(url, json={"fecha": "2026-12-25"}).status_code == 422
 
 
-def test_no_se_abre_fecha_pasada(client, base):
-    r = client.post(
-        f"/api/empresas/{base.empresa['id']}/fechas",
-        json={"fecha": "2026-12-09", "plato_ids": [base.milanesa["id"]]},
-    )
-    assert r.status_code == 422
+def test_no_se_abre_fecha_pasada_ni_en_empresa_inactiva(client, base):
+    url = f"/api/empresas/{base.empresa['id']}/fechas"
+    assert client.post(url, json={"fecha": "2026-12-09"}).status_code == 422
+    client.patch(f"/api/empresas/{base.empresa['id']}", json={"activa": False})
+    assert client.post(url, json={"fecha": "2026-12-16"}).status_code == 422
 
 
 def test_fecha_duplicada_para_la_misma_empresa(client, base):
     base.abrir("2026-12-16")
-    r = client.post(
-        f"/api/empresas/{base.empresa['id']}/fechas",
-        json={"fecha": "2026-12-16", "plato_ids": [base.milanesa["id"]]},
-    )
+    r = client.post(f"/api/empresas/{base.empresa['id']}/fechas", json={"fecha": "2026-12-16"})
     assert r.status_code == 409
     # Otra empresa sí puede tener entrega ese día.
     assert base.abrir("2026-12-16", empresa=base.otra_empresa)["fecha"] == "2026-12-16"
 
 
-def test_menu_sin_platos_o_con_plato_inactivo(client, base):
-    url = f"/api/empresas/{base.empresa['id']}/fechas"
-    assert client.post(url, json={"fecha": "2026-12-16"}).status_code == 422
-    client.patch(f"/api/platos/{base.tarta['id']}", json={"activo": False})
-    r = client.post(url, json={"fecha": "2026-12-16", "plato_ids": [base.tarta["id"]]})
-    assert r.status_code == 422
-
-
-def test_copiar_menu_de_otra_fecha(client, base):
-    origen = base.abrir("2026-12-14")
-    r = client.post(
-        f"/api/empresas/{base.empresa['id']}/fechas",
-        json={"fecha": "2026-12-15", "copiar_menu_de": origen["id"]},
-    )
-    assert r.status_code == 201
-    assert {p["id"] for p in r.json()["platos"]} == {p["id"] for p in origen["platos"]}
+def test_quitar_entrega(client, base):
+    fe = base.abrir("2026-12-16")
+    pedir = f"/api/mi/pedidos/{fe['id']}"
+    client.put(pedir, json={"plato_id": base.tarta["id"]}, headers=token(base.ana))
+    # Con un pedido activo no se puede quitar.
+    assert client.delete(f"/api/fechas/{fe['id']}").status_code == 409
+    # Cancelado, sí (y el pedido cancelado se va con la entrega).
+    client.delete(pedir, headers=token(base.ana))
+    assert client.delete(f"/api/fechas/{fe['id']}").status_code == 204
+    assert client.get(f"/api/fechas/{fe['id']}").status_code == 404
+    assert client.delete(f"/api/fechas/{fe['id']}").status_code == 404
 
 
 def test_cierre_manual_y_volver_a_la_regla(client, base):
@@ -170,30 +158,11 @@ def test_listar_fechas_por_rango(client, base):
     assert [f["fecha"] for f in client.get(url).json()] == ["2026-12-15", "2026-12-16"]
 
 
-def test_no_se_quita_del_menu_un_plato_ya_pedido(client, base):
+def test_cambiar_horario_de_entrega(client, base):
     fe = base.abrir("2026-12-16")
-    client.put(
-        f"/api/mi/pedidos/{fe['id']}", json={"plato_id": base.tarta["id"]}, headers=token(base.ana)
-    )
-    r = client.patch(f"/api/fechas/{fe['id']}", json={"plato_ids": [base.milanesa["id"]]})
-    assert r.status_code == 409
-    # El menú quedó como estaba.
-    platos = client.get(f"/api/fechas/{fe['id']}").json()["platos"]
-    assert {p["id"] for p in platos} == {base.milanesa["id"], base.tarta["id"]}
-
-
-def test_agregar_opciones_al_menu(client, base):
-    fe = base.abrir("2026-12-16")
-    r = client.patch(
-        f"/api/fechas/{fe['id']}",
-        json={"guarnicion_ids": [base.ensalada["id"], base.arroz["id"]], "hora_entrega": "13:00"},
-    )
-    assert {g["nombre"] for g in r.json()["guarniciones"]} == {
-        "Ensalada",
-        "Arroz",
-        "Puré de calabaza",
-    }
+    r = client.patch(f"/api/fechas/{fe['id']}", json={"hora_entrega": "13:00"})
     assert r.json()["hora_entrega"] == "13:00:00"
+    assert r.json()["cierre_at"] == fe["cierre_at"]
 
 
 # ---------------------------------------------------------------- feriados

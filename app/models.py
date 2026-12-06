@@ -48,23 +48,12 @@ def _enum(tipo: type[enum.StrEnum]) -> SAEnum:
     )
 
 
-# Opciones habilitadas para cada fecha de entrega.
-menu_platos = Table(
-    "menu_platos",
+# Platos fijos de cada semana (disponibles de lunes a viernes).
+menu_fijos = Table(
+    "menu_fijos",
     Base.metadata,
-    Column(
-        "fecha_entrega_id", ForeignKey("fecha_entrega.id", ondelete="CASCADE"), primary_key=True
-    ),
+    Column("lunes", ForeignKey("menu_semana.lunes", ondelete="CASCADE"), primary_key=True),
     Column("plato_id", ForeignKey("plato.id"), primary_key=True),
-)
-
-menu_guarniciones = Table(
-    "menu_guarniciones",
-    Base.metadata,
-    Column(
-        "fecha_entrega_id", ForeignKey("fecha_entrega.id", ondelete="CASCADE"), primary_key=True
-    ),
-    Column("guarnicion_id", ForeignKey("guarnicion.id"), primary_key=True),
 )
 
 
@@ -124,6 +113,8 @@ class Plato(Base):
     nombre: Mapped[str] = mapped_column(String(200), unique=True)
     tipo: Mapped[str | None] = mapped_column(String(60))
     proteina: Mapped[str | None] = mapped_column(String(60))
+    # Aclaración corta que ve el empleado debajo del nombre.
+    descripcion: Mapped[str | None] = mapped_column(String(300))
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
     # Guarnición que se propone al pedir este plato; el empleado puede cambiarla.
     guarnicion_default_id: Mapped[int | None] = mapped_column(
@@ -163,8 +154,28 @@ class FechaEntrega(Base):
     cierre_manual: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     empresa: Mapped[Empresa] = relationship(back_populates="fechas")
-    platos: Mapped[list[Plato]] = relationship(secondary=menu_platos)
-    guarniciones: Mapped[list[Guarnicion]] = relationship(secondary=menu_guarniciones)
+
+
+class MenuSemana(Base):
+    """Menú común a todas las empresas para la semana que empieza en `lunes`."""
+
+    __tablename__ = "menu_semana"
+
+    lunes: Mapped[date] = mapped_column(Date, primary_key=True)
+    creado_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    fijos: Mapped[list[Plato]] = relationship(secondary=menu_fijos, order_by=Plato.nombre)
+
+
+class Especial(Base):
+    """Plato que se suma al menú solo en una fecha."""
+
+    __tablename__ = "especial"
+
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    plato_id: Mapped[int] = mapped_column(ForeignKey("plato.id"), primary_key=True)
+
+    plato: Mapped[Plato] = relationship()
 
 
 class Pedido(Base):

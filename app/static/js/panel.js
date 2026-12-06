@@ -1,0 +1,973 @@
+// Panel de Tasty (y de los admins de empresa). Una sola página con vistas por #hash.
+import {
+  api, avisar, cap, cierreCorto, copiar, esc, fechaCorta, fechaLarga, hora, hoyISO,
+  lunesDe, nombreDia, normalizar, numeroDia, proximoHabil, rangoSemana, sumarDias,
+  textoCierre, yaPaso, diaDeSemana,
+} from "./comun.js";
+
+const $ = (sel, raiz = document) => raiz.querySelector(sel);
+const $$ = (sel, raiz = document) => [...raiz.querySelectorAll(sel)];
+const vista = $("#vista");
+
+const TIPOS = ["Clásico", "Light", "Tarta"];
+const PROTEINAS = ["Vegetariano", "Pollo", "Cerdo", "Carne", "Pescado"];
+const CLAVE_TOKEN = "tasty_panel_token";
+
+let token = localStorage.getItem(CLAVE_TOKEN);
+let yo = null;
+const esTasty = () => yo?.rol === "tasty";
+
+// Lo que el panel recuerda mientras está abierto.
+const estado = {
+  fecha: null, // pedidos del día
+  empresaId: "", // "" = todas
+  lunesMenu: null,
+  pestania: "platos",
+  anioFeriados: Number(hoyISO().slice(0, 4)),
+  nuevoPlato: null, // nombre sugerido al crear un plato desde el menú
+};
+
+// ---------------------------------------------------------------- API y sesión
+
+async function pedir(url, opciones = {}) {
+  try {
+    return await api(url, { ...opciones, token });
+  } catch (e) {
+    if (e.status === 401) cerrarSesion("Tu sesión venció. Volvé a entrar.");
+    throw e;
+  }
+}
+
+/** Ejecuta una acción del panel, avisa el resultado y vuelve a dibujar la vista. */
+async function hacer(fn, mensajeOk, { redibujar = true } = {}) {
+  try {
+    await fn();
+    if (mensajeOk) avisar(mensajeOk);
+    if (redibujar) await mostrarVista();
+    return true;
+  } catch (e) {
+    if (e.status !== 401) avisar(e.message);
+    return false;
+  }
+}
+
+function cerrarSesion(mensaje = "") {
+  token = null;
+  yo = null;
+  localStorage.removeItem(CLAVE_TOKEN);
+  cerrarModal();
+  $("#app").hidden = true;
+  $("#login").hidden = false;
+  $("#login-error").textContent = mensaje;
+  $("#l-password").value = "";
+  $("#l-usuario").focus();
+}
+
+$("#form-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const sesion = await api("/api/auth/login", {
+      metodo: "POST",
+      cuerpo: { usuario: $("#l-usuario").value.trim(), password: $("#l-password").value },
+    });
+    token = sesion.access_token;
+    localStorage.setItem(CLAVE_TOKEN, token);
+    await iniciar();
+  } catch (err) {
+    $("#login-error").textContent = err.message;
+  }
+});
+
+$("#salir").addEventListener("click", () => cerrarSesion());
+
+async function iniciar() {
+  if (!token) return cerrarSesion();
+  try {
+    yo = await pedir("/api/auth/yo");
+  } catch {
+    return;
+  }
+  $("#login").hidden = true;
+  $("#app").hidden = false;
+  $("#yo-usuario").textContent = yo.usuario;
+  if (esTasty()) {
+    $("#yo-rol").textContent = "Equipo Tasty";
+  } else {
+    const empresa = await pedir(`/api/empresas/${yo.empresa_id}`).catch(() => null);
+    $("#yo-rol").textContent = `Admin de ${empresa?.nombre ?? "tu empresa"}`;
+  }
+  pintarNav();
+  await mostrarVista();
+}
+
+// ---------------------------------------------------------------- navegación
+
+const SECCIONES_TASTY = [
+  ["pedidos", "Pedidos"], ["menu", "Menú de la semana"], ["platos", "Platos y guarniciones"],
+  ["empresas", "Empresas"], ["feriados", "Feriados"], ["usuarios", "Usuarios"],
+];
+const SECCIONES_ADMIN = [["pedidos", "Pedidos"], ["empleados", "Empleados"]];
+
+const secciones = () => (esTasty() ? SECCIONES_TASTY : SECCIONES_ADMIN);
+const ruta = () => location.hash.replace(/^#/, "").split("/");
+
+function pintarNav() {
+  $("#nav").innerHTML = secciones()
+    .map(([id, titulo]) => `<a href="#${id}" data-seccion="${id}">${titulo}</a>`).join("");
+}
+
+const VISTAS = {
+  pedidos: vistaPedidos, menu: vistaMenu, platos: vistaCatalogo, empresas: vistaEmpresas,
+  feriados: vistaFeriados, usuarios: vistaUsuarios, empleados: () => vistaEmpresa(yo.empresa_id),
+};
+
+async function mostrarVista() {
+  if (!yo) return;
+  let [seccion, id] = ruta();
+  if (!secciones().some(([s]) => s === seccion)) seccion = "pedidos";
+  $$("#nav a").forEach((a) => {
+    if (a.dataset.seccion === seccion) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+  const desplazamiento = window.scrollY;
+  try {
+    if (seccion === "empresas" && id) await vistaEmpresa(Number(id));
+    else await VISTAS[seccion]();
+    window.scrollTo(0, desplazamiento);
+  } catch (e) {
+    if (e.status !== 401) {
+      vista.innerHTML = `<div class="cab-pag"><h1>No se pudo cargar</h1></div><p class="error-txt">${esc(e.message)}</p>`;
+    }
+  }
+}
+
+window.addEventListener("hashchange", () => {
+  window.scrollTo(0, 0);
+  mostrarVista();
+});
+
+// ---------------------------------------------------------------- ventana modal
+
+let alCerrarModal = null;
+let focoPrevio = null;
+
+function abrirModal(titulo, html, { alCerrar } = {}) {
+  focoPrevio = document.activeElement;
+  $("#modal-titulo").textContent = titulo;
+  $("#modal-cuerpo").innerHTML = html;
+  $("#velo").classList.add("abierto");
+  $("#modal").classList.add("abierto");
+  alCerrarModal = alCerrar ?? null;
+  const primero = $("#modal-cuerpo input, #modal-cuerpo select, #modal-cuerpo button");
+  (primero ?? $("#cerrar-modal")).focus();
+  return $("#modal-cuerpo");
+}
+
+function cerrarModal() {
+  if (!$("#modal").classList.contains("abierto")) return;
+  $("#velo").classList.remove("abierto");
+  $("#modal").classList.remove("abierto");
+  const fn = alCerrarModal;
+  alCerrarModal = null;
+  focoPrevio?.focus?.();
+  fn?.();
+}
+
+$("#cerrar-modal").addEventListener("click", cerrarModal);
+$("#velo").addEventListener("click", cerrarModal);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") cerrarModal();
+});
+
+$("#mi-password").addEventListener("click", () => {
+  const cuerpo = abrirModal("Cambiar mi contraseña", `
+    <form class="form-modal" id="form-pass">
+      <div class="campo"><label for="pa-actual">Contraseña actual</label>
+        <input id="pa-actual" type="password" autocomplete="current-password" required></div>
+      <div class="campo"><label for="pa-nueva">Contraseña nueva</label>
+        <input id="pa-nueva" type="password" autocomplete="new-password" minlength="8" required>
+        <small>Al menos 8 caracteres.</small></div>
+      <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Cambiar contraseña</button></div>
+    </form>`);
+  $("#form-pass", cuerpo).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const ok = await hacer(() => pedir("/api/auth/cambiar-password", {
+      metodo: "POST",
+      cuerpo: { actual: $("#pa-actual").value, nueva: $("#pa-nueva").value },
+    }), "Contraseña cambiada.", { redibujar: false });
+    if (ok) cerrarModal();
+  });
+});
+
+// ---------------------------------------------------------------- datos de apoyo
+
+const traerEmpresas = () => pedir("/api/empresas");
+const traerPlatos = () => pedir("/api/platos");
+const traerGuarniciones = () => pedir("/api/guarniciones");
+
+function opcionesSelect(lista, elegido, { vacio } = {}) {
+  const ops = lista.map(([valor, texto]) =>
+    `<option value="${esc(valor)}" ${String(valor) === String(elegido ?? "") ? "selected" : ""}>${esc(texto)}</option>`);
+  if (vacio !== undefined) ops.unshift(`<option value="">${esc(vacio)}</option>`);
+  return ops.join("");
+}
+
+const linkEmpresa = (e) =>
+  `${location.origin}/pedido/${encodeURIComponent(normalizar(e.nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "empresa")}/${e.token_invitacion}`;
+const linkPersonal = (empleado) => `${location.origin}/acceso/${empleado.token_acceso}`;
+
+// =====================================================================
+// PEDIDOS DEL DÍA
+// =====================================================================
+
+function consolidar(activos) {
+  const porPlato = new Map();
+  for (const p of activos) {
+    const fila = porPlato.get(p.plato) ?? { plato: p.plato, total: 0, guarniciones: new Map() };
+    fila.total += 1;
+    const g = p.guarnicion ?? "Sin guarnición";
+    fila.guarniciones.set(g, (fila.guarniciones.get(g) ?? 0) + 1);
+    porPlato.set(p.plato, fila);
+  }
+  return [...porPlato.values()].sort((a, b) => b.total - a.total || a.plato.localeCompare(b.plato));
+}
+
+async function vistaPedidos() {
+  estado.fecha ??= proximoHabil(hoyISO());
+  const fecha = estado.fecha;
+  if (!esTasty()) estado.empresaId = String(yo.empresa_id);
+
+  const consulta = new URLSearchParams({ fecha });
+  if (estado.empresaId) consulta.set("empresa_id", estado.empresaId);
+  const [pedidos, empresas, semana] = await Promise.all([
+    pedir(`/api/pedidos?${consulta}`),
+    esTasty() ? traerEmpresas() : pedir(`/api/empresas/${yo.empresa_id}`).then((e) => [e]),
+    esTasty() ? pedir(`/api/menu/semanas/${fecha}`) : null,
+  ]);
+  const nombreEmpresa = Object.fromEntries(empresas.map((e) => [e.id, e.nombre]));
+  const dia = semana?.dias.find((d) => d.fecha === fecha);
+  const entregas = (dia?.entregas ?? []).filter((e) => !estado.empresaId || String(e.empresa_id) === estado.empresaId);
+  const activos = pedidos.filter((p) => p.estado !== "cancelado");
+  const cancelados = pedidos.length - activos.length;
+  const confirmados = pedidos.filter((p) => p.estado === "confirmado").length;
+  const empresaSel = empresas.find((e) => String(e.id) === estado.empresaId);
+
+  let sub;
+  if (empresaSel) {
+    const e = entregas[0];
+    const horaEntrega = hora(e?.hora_entrega ?? empresaSel.horario_entrega);
+    sub = [
+      `Entrega en ${empresaSel.nombre}`,
+      horaEntrega ? `a las ${horaEntrega}` : "",
+      empresaSel.direccion ? `, ${empresaSel.direccion}` : "",
+    ].join(" ").replace(" ,", ",");
+    if (esTasty() && !e) sub = `${empresaSel.nombre} no tiene entrega este día.`;
+  } else {
+    sub = entregas.length
+      ? `Entregas en ${entregas.map((e) => e.empresa).join(", ")}`
+      : "No hay entregas este día.";
+  }
+  const cierre = entregas[0]?.cierre_at;
+  const estadoCierre = `${cierre ? `${esc(textoCierre(cierre))}. ` : ""}<b>${activos.length} ${activos.length === 1 ? "vianda" : "viandas"}</b>`;
+
+  const filasConsolidado = consolidar(activos).map((f) => `
+    <tr><td>${esc(f.plato)}</td><td class="n">${f.total}</td></tr>
+    <tr class="sub"><td>${esc([...f.guarniciones].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", "))}</td><td></td></tr>`).join("");
+
+  const mostrarEmpresa = !estado.empresaId;
+  const filasPedidos = pedidos.map((p) => `
+    <tr>
+      <td>${esc(p.empleado)}${mostrarEmpresa ? `<span class="guarni-celda">${esc(nombreEmpresa[p.empresa_id] ?? "")}</span>` : ""}</td>
+      <td>${esc(p.plato)}<span class="guarni-celda">${esc(p.guarnicion ?? "Sin guarnición")}</span></td>
+      <td><span class="chip ${p.estado}">${cap(p.estado)}</span>${p.creado_por === "tasty" ? '<span class="chip tasty" title="Cargado por Tasty">Tasty</span>' : ""}</td>
+      <td>${esTasty() && p.estado === "confirmado" ? `<div class="acciones-fila">
+        <button class="link" data-cambiar="${p.id}">Cambiar</button>
+        <button class="link" data-entregar="${p.id}">Entregado</button>
+        <button class="link" data-cancelar="${p.id}">Cancelar</button></div>` : ""}</td>
+    </tr>`).join("");
+
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>${esc(cap(fechaLarga(fecha)))}</h1><p class="sub">${esc(sub)}</p></div>
+      <div class="filtros">
+        ${esTasty() ? `<label class="solo-lectores" for="f-empresa">Empresa</label>
+          <select id="f-empresa">${opcionesSelect(empresas.map((e) => [e.id, e.nombre]), estado.empresaId, { vacio: "Todas las empresas" })}</select>` : ""}
+        <button class="btn btn-suave btn-chico" id="dia-anterior" aria-label="Día anterior">‹</button>
+        <label class="solo-lectores" for="f-fecha">Fecha</label>
+        <input id="f-fecha" type="date" value="${fecha}">
+        <button class="btn btn-suave btn-chico" id="dia-siguiente" aria-label="Día siguiente">›</button>
+      </div>
+    </div>
+    <div class="acciones">
+      ${esTasty() && confirmados ? '<button class="btn btn-marca btn-chico" id="entregar-todo">Marcar todo entregado</button>' : ""}
+      ${esTasty() && entregas.length ? '<button class="btn btn-suave btn-chico" id="cargar-pedido">Cargar un pedido</button>' : ""}
+      <p class="estado-cierre">${estadoCierre}</p>
+    </div>
+    ${pedidos.length ? `<div class="columnas">
+      <div class="bloque">
+        <h2>Para cocina</h2>
+        <table class="consolidado">
+          <thead><tr><th>Plato</th><th class="n">Cant.</th></tr></thead>
+          <tbody>${filasConsolidado || '<tr><td colspan="2" class="det">No quedan viandas activas.</td></tr>'}</tbody>
+          <tfoot><tr><td>Total</td><td class="n">${activos.length}</td></tr></tfoot>
+        </table>
+      </div>
+      <div class="bloque">
+        <h2>Por persona <small>${pedidos.length} ${pedidos.length === 1 ? "pedido" : "pedidos"}${cancelados ? `, ${cancelados} ${cancelados === 1 ? "cancelado" : "cancelados"}` : ""}</small></h2>
+        <table>
+          <thead><tr><th>Empleado</th><th>Vianda</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+          <tbody>${filasPedidos}</tbody>
+        </table>
+      </div>
+    </div>` : `<p class="estado-vacio">${entregas.length || !esTasty() ? "Todavía no hay pedidos para este día." : "Ese día no hay entregas. Las abrís desde Menú de la semana."}</p>`}`;
+
+  const irA = (nueva) => { estado.fecha = nueva; mostrarVista(); };
+  $("#f-fecha").addEventListener("change", (e) => e.target.value && irA(e.target.value));
+  $("#dia-anterior").addEventListener("click", () => {
+    let d = sumarDias(fecha, -1);
+    while ([0, 6].includes(diaDeSemana(d))) d = sumarDias(d, -1);
+    irA(d);
+  });
+  $("#dia-siguiente").addEventListener("click", () => irA(proximoHabil(sumarDias(fecha, 1))));
+  $("#f-empresa")?.addEventListener("change", (e) => { estado.empresaId = e.target.value; mostrarVista(); });
+
+  $("#entregar-todo")?.addEventListener("click", () => {
+    if (!window.confirm(`¿Marcar como entregadas las ${confirmados} viandas confirmadas?`)) return;
+    hacer(() => Promise.all(entregas.map((e) => pedir(`/api/fechas/${e.fecha_entrega_id}/entregar`, { metodo: "POST" }))),
+      "Viandas marcadas como entregadas.");
+  });
+  $("#cargar-pedido")?.addEventListener("click", () => formularioPedido({ fecha, entregas, pedidos }));
+
+  const porId = Object.fromEntries(pedidos.map((p) => [p.id, p]));
+  $$("[data-entregar]").forEach((b) => b.addEventListener("click", () =>
+    hacer(() => pedir(`/api/pedidos/${b.dataset.entregar}/entregar`, { metodo: "POST" }),
+      `Vianda de ${porId[b.dataset.entregar].empleado} entregada.`)));
+  $$("[data-cancelar]").forEach((b) => b.addEventListener("click", () => {
+    const p = porId[b.dataset.cancelar];
+    if (!window.confirm(`¿Cancelar la vianda de ${p.empleado}?`)) return;
+    hacer(() => pedir(`/api/pedidos/${p.id}/cancelar`, { metodo: "POST" }), `Vianda de ${p.empleado} cancelada.`);
+  }));
+  $$("[data-cambiar]").forEach((b) => b.addEventListener("click", () =>
+    formularioPedido({ fecha, entregas, pedidos, pedido: porId[b.dataset.cambiar] })));
+}
+
+/** Carga o cambia el pedido de un empleado (Tasty puede hacerlo aunque el día esté cerrado). */
+async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
+  const menu = await pedir(`/api/menu/dias/${fecha}`);
+  let opcionesEmpleado = "";
+  if (!pedido) {
+    const listas = await Promise.all(entregas.map((e) =>
+      pedir(`/api/empresas/${e.empresa_id}/empleados?solo_activos=true`).then((l) => l.map((x) => ({ ...x, entrega: e })))));
+    const conPedido = new Set(pedidos.filter((p) => p.estado !== "cancelado").map((p) => p.empleado_id));
+    const empleados = listas.flat().filter((x) => !conPedido.has(x.id));
+    if (!empleados.length) return avisar("Todos los empleados de las empresas con entrega ya tienen su vianda.");
+    opcionesEmpleado = empleados.map((x) =>
+      `<option value="${x.id}" data-fe="${x.entrega.fecha_entrega_id}">${esc(x.nombre)}${entregas.length > 1 ? ` (${esc(x.entrega.empresa)})` : ""}</option>`).join("");
+  }
+  const platos = [...menu.especiales, ...menu.fijos];
+  if (!platos.length) return avisar("Ese día no tiene platos en el menú.");
+  const grupoPlatos = (titulo, lista) => (lista.length
+    ? `<optgroup label="${titulo}">${opcionesSelect(lista.map((p) => [p.id, p.nombre]), pedido?.plato_id)}</optgroup>` : "");
+
+  const cuerpo = abrirModal(pedido ? `Cambiar la vianda de ${pedido.empleado}` : `Cargar un pedido del ${fechaCorta(fecha)}`, `
+    <form class="form-modal" id="form-pedido">
+      ${pedido ? "" : `<div class="campo"><label for="fp-empleado">Empleado</label><select id="fp-empleado">${opcionesEmpleado}</select></div>`}
+      <div class="campo"><label for="fp-plato">Plato</label>
+        <select id="fp-plato">${pedido ? "" : '<option value="">Elegí un plato</option>'}${grupoPlatos("Especiales del día", menu.especiales)}${grupoPlatos("Fijos de la semana", menu.fijos)}</select></div>
+      <div class="campo"><label for="fp-guarni">Guarnición</label>
+        <select id="fp-guarni">${opcionesSelect(menu.guarniciones.map((g) => [g.id, g.nombre]), pedido?.guarnicion_id, { vacio: "Sin guarnición" })}</select></div>
+      <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">${pedido ? "Guardar cambios" : "Cargar pedido"}</button></div>
+    </form>`);
+  $("#fp-plato", cuerpo).addEventListener("change", (e) => {
+    const p = platos.find((x) => String(x.id) === e.target.value);
+    const def = menu.guarniciones.some((g) => g.id === p?.guarnicion_default_id) ? p.guarnicion_default_id : "";
+    $("#fp-guarni", cuerpo).value = String(def);
+  });
+  $("#form-pedido", cuerpo).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const platoId = $("#fp-plato", cuerpo).value;
+    if (!platoId) return avisar("Elegí un plato.");
+    const guarni = $("#fp-guarni", cuerpo).value;
+    let empleadoId = pedido?.empleado_id;
+    let feId = pedido?.fecha_entrega_id;
+    if (!pedido) {
+      const opcion = $("#fp-empleado", cuerpo).selectedOptions[0];
+      empleadoId = opcion.value;
+      feId = opcion.dataset.fe;
+    }
+    const ok = await hacer(() => pedir(`/api/fechas/${feId}/pedidos/${empleadoId}`, {
+      metodo: "PUT",
+      cuerpo: { plato_id: Number(platoId), guarnicion_id: guarni ? Number(guarni) : null },
+    }), pedido ? "Vianda cambiada." : "Pedido cargado.");
+    if (ok) cerrarModal();
+  });
+}
+
+// =====================================================================
+// MENÚ DE LA SEMANA
+// =====================================================================
+
+function lunesPorDefecto() {
+  const hoy = hoyISO();
+  // De jueves en adelante, lo que se arma es la semana próxima.
+  return [0, 4, 5, 6].includes(diaDeSemana(hoy)) ? lunesDe(sumarDias(hoy, 4)) : lunesDe(hoy);
+}
+
+function chipPlato(p, { quitar } = {}) {
+  return `<li class="chip-plato"><span>${esc(p.nombre)} ${p.tipo ? `<span class="tipo">${esc(p.tipo)}</span>` : ""}</span>
+    ${quitar ? `<button type="button" data-quitar="${p.id}" data-de="${quitar}" aria-label="Quitar ${esc(p.nombre)}">×</button>` : ""}</li>`;
+}
+
+async function vistaMenu() {
+  estado.lunesMenu ??= lunesPorDefecto();
+  const lunes = estado.lunesMenu;
+  const [semana, empresas] = await Promise.all([pedir(`/api/menu/semanas/${lunes}`), traerEmpresas()]);
+  const activas = empresas.filter((e) => e.activa);
+
+  const columnas = semana.dias.map((d) => {
+    const cerrado = yaPaso(d.cierre);
+    const clases = ["esp-dia", d.feriado ? "feriado" : "", cerrado ? "cerrado" : ""].join(" ");
+    const detalle = d.feriado ? d.feriado : textoCierre(d.cierre);
+    return `<div class="${clases}">
+      <h3>${esc(cap(fechaCorta(d.fecha)))}</h3>
+      <p class="c">${esc(detalle)}</p>
+      <ul class="chips">${d.especiales.map((p) => chipPlato(p, { quitar: cerrado ? null : d.fecha })).join("") || '<li class="c">Sin especiales</li>'}</ul>
+      ${d.feriado ? "" : `<button class="agregar" data-destino="${d.fecha}">Agregar especial</button>`}
+    </div>`;
+  }).join("");
+
+  const filasEntregas = activas.map((e) => `<tr><td>${esc(e.nombre)}</td>${semana.dias.map((d) => {
+    if (d.feriado) return '<td class="feriado-celda">Feriado</td>';
+    const entrega = d.entregas.find((x) => x.empresa_id === e.id);
+    const cerrado = yaPaso(entrega?.cierre_at ?? d.cierre);
+    const texto = entrega ? `${entrega.pedidos} ${entrega.pedidos === 1 ? "pedido" : "pedidos"}` : "Sin entrega";
+    return `<td><label class="toggle${cerrado ? " cerrado" : ""}"><input type="checkbox" data-empresa="${e.id}" data-fecha="${d.fecha}"
+      ${entrega ? `data-entrega="${entrega.fecha_entrega_id}" checked` : ""} ${cerrado ? "disabled" : ""}><span>${texto}</span></label></td>`;
+  }).join("")}</tr>`).join("");
+
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>Menú ${esc(rangoSemana(lunes).replace(/^Del/, "del"))}</h1>
+        <p class="sub">Vale para todas las empresas. Una semana nueva arranca con los fijos de la anterior.</p></div>
+      <div class="filtros navegar-semana">
+        <button class="btn btn-suave btn-chico" id="semana-anterior" aria-label="Semana anterior">‹</button>
+        <button class="btn btn-suave btn-chico" id="semana-hoy">Esta semana</button>
+        <button class="btn btn-suave btn-chico" id="semana-siguiente" aria-label="Semana siguiente">›</button>
+      </div>
+    </div>
+
+    <section class="menu-bloque" aria-labelledby="t-fijos">
+      <div class="menu-bloque-cab"><h2 id="t-fijos">Fijos de la semana</h2><p>Se pueden pedir de lunes a viernes.</p></div>
+      <ul class="chips">${semana.fijos.map((p) => chipPlato(p, { quitar: "fijos" })).join("") || '<li class="det">Todavía no hay fijos esta semana.</li>'}</ul>
+      <button class="agregar" data-destino="fijos">Agregar plato</button>
+    </section>
+
+    <section class="menu-bloque" aria-labelledby="t-especiales">
+      <div class="menu-bloque-cab"><h2 id="t-especiales">Especiales de cada día</h2><p>Se suman a los fijos solo ese día.</p></div>
+      <div class="especiales">${columnas}</div>
+    </section>
+
+    <section class="menu-bloque" aria-labelledby="t-entregas">
+      <div class="menu-bloque-cab"><h2 id="t-entregas">Entregas de esta semana</h2>
+        <p>Qué días recibe cada empresa. Las guarniciones activas del catálogo se ofrecen todos los días.</p></div>
+      ${activas.length ? `<table class="entregas">
+        <thead><tr><th>Empresa</th>${semana.dias.map((d) => `<th>${cap(nombreDia(d.fecha).slice(0, 3))} ${numeroDia(d.fecha)}</th>`).join("")}</tr></thead>
+        <tbody>${filasEntregas}</tbody>
+        <tfoot><tr><td>Cierre</td>${semana.dias.map((d) => `<td>${d.feriado ? "" : esc(cierreCorto(d.cierre))}</td>`).join("")}</tr></tfoot>
+      </table>` : '<p class="estado-vacio">Primero cargá una empresa en <a href="#empresas">Empresas</a>.</p>'}
+    </section>`;
+
+  const irA = (l) => { estado.lunesMenu = l; mostrarVista(); };
+  $("#semana-anterior").addEventListener("click", () => irA(sumarDias(lunes, -7)));
+  $("#semana-siguiente").addEventListener("click", () => irA(sumarDias(lunes, 7)));
+  $("#semana-hoy").addEventListener("click", () => irA(lunesDe(hoyISO())));
+
+  const idsFijos = semana.fijos.map((p) => p.id);
+  const idsEspeciales = (fecha) => semana.dias.find((d) => d.fecha === fecha).especiales.map((p) => p.id);
+  const guardarFijos = (ids) => pedir(`/api/menu/semanas/${lunes}/fijos`, { metodo: "PUT", cuerpo: { plato_ids: ids } });
+  const guardarEspeciales = (fecha, ids) =>
+    pedir(`/api/menu/dias/${fecha}/especiales`, { metodo: "PUT", cuerpo: { plato_ids: ids } });
+
+  $$("[data-quitar]").forEach((b) => b.addEventListener("click", () => {
+    const id = Number(b.dataset.quitar);
+    const nombre = b.getAttribute("aria-label").replace(/^Quitar /, "");
+    if (b.dataset.de === "fijos") {
+      hacer(() => guardarFijos(idsFijos.filter((x) => x !== id)), `Quitaste ${nombre} de los fijos.`);
+    } else {
+      const fecha = b.dataset.de;
+      hacer(() => guardarEspeciales(fecha, idsEspeciales(fecha).filter((x) => x !== id)),
+        `Quitaste ${nombre} del ${fechaCorta(fecha)}.`);
+    }
+  }));
+
+  $$("[data-destino]").forEach((b) => b.addEventListener("click", () => {
+    const destino = b.dataset.destino;
+    const titulo = destino === "fijos" ? "Agregar a los fijos" : `Especial del ${fechaCorta(destino)}`;
+    buscadorDePlatos(titulo, destino === "fijos" ? idsFijos : idsEspeciales(destino), async (id) => {
+      if (destino === "fijos") await guardarFijos([...idsFijos, id]);
+      else await guardarEspeciales(destino, [...idsEspeciales(destino), id]);
+    });
+  }));
+
+  $$(".entregas input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
+    const empresa = activas.find((e) => String(e.id) === c.dataset.empresa);
+    const dia = fechaCorta(c.dataset.fecha);
+    if (c.checked) {
+      hacer(() => pedir(`/api/empresas/${empresa.id}/fechas`, { metodo: "POST", cuerpo: { fecha: c.dataset.fecha } }),
+        `${empresa.nombre} recibe entrega el ${dia}.`).then((ok) => { if (!ok) c.checked = false; });
+    } else {
+      hacer(() => pedir(`/api/fechas/${c.dataset.entrega}`, { metodo: "DELETE" }),
+        `Quitaste la entrega de ${empresa.nombre} del ${dia}.`).then((ok) => { if (!ok) c.checked = true; });
+    }
+  }));
+}
+
+/** Buscador del catálogo para sumar un plato al menú. */
+async function buscadorDePlatos(titulo, yaEstan, agregar) {
+  const platos = (await traerPlatos()).filter((p) => p.activo);
+  const elegidos = new Set(yaEstan);
+  const cuerpo = abrirModal(titulo, `
+    <label class="solo-lectores" for="q">Buscar plato</label>
+    <input id="q" class="buscar-input" placeholder="Buscar en el catálogo: pollo, tarta, light…" autocomplete="off">
+    <ul class="resultados" id="resultados"></ul>
+    <p class="buscador-pie">¿No está? <button class="link" id="crear-plato">Crear plato nuevo</button></p>`,
+  { alCerrar: () => mostrarVista() });
+  let huboCambios = false;
+
+  const pintar = () => {
+    const t = normalizar($("#q", cuerpo).value.trim());
+    const lista = platos.filter((p) => !t || normalizar(`${p.nombre} ${p.tipo ?? ""} ${p.proteina ?? ""}`).includes(t));
+    $("#resultados", cuerpo).innerHTML = lista.length
+      ? lista.map((p) => {
+        const ya = elegidos.has(p.id);
+        return `<li><button data-agregar="${p.id}" ${ya ? "disabled" : ""}><span>${esc(p.nombre)}</span>
+          <span class="${ya ? "ya" : "det"}">${ya ? "Ya está" : esc([p.tipo, p.proteina].filter(Boolean).join(", "))}</span></button></li>`;
+      }).join("")
+      : `<li class="buscador-pie">No hay platos disponibles que coincidan con "${esc($("#q", cuerpo).value)}".</li>`;
+    $$("[data-agregar]", cuerpo).forEach((b) => b.addEventListener("click", async () => {
+      const id = Number(b.dataset.agregar);
+      const ok = await hacer(() => agregar(id), `Agregaste ${platos.find((p) => p.id === id).nombre}.`, { redibujar: false });
+      if (ok) {
+        elegidos.add(id);
+        huboCambios = true;
+        pintar();
+        $("#q", cuerpo).focus();
+      }
+    }));
+  };
+  $("#q", cuerpo).addEventListener("input", pintar);
+  $("#crear-plato", cuerpo).addEventListener("click", () => {
+    estado.nuevoPlato = $("#q", cuerpo).value.trim();
+    estado.pestania = "platos";
+    alCerrarModal = null;
+    cerrarModal();
+    location.hash = "#platos";
+  });
+  pintar();
+  if (!huboCambios) $("#q", cuerpo).focus();
+}
+
+// =====================================================================
+// PLATOS Y GUARNICIONES
+// =====================================================================
+
+async function vistaCatalogo() {
+  const [platos, guarniciones] = await Promise.all([traerPlatos(), traerGuarniciones()]);
+  const nombreGuarni = Object.fromEntries(guarniciones.map((g) => [g.id, g.nombre]));
+  const esPlatos = estado.pestania === "platos";
+
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>Platos y guarniciones</h1>
+        <p class="sub">${esPlatos
+    ? `${platos.length} platos, ${platos.filter((p) => p.activo).length} disponibles para armar menús.`
+    : `${guarniciones.length} guarniciones. Las activas se ofrecen todos los días.`}</p></div>
+      <div class="filtros"><div class="pestanias" role="tablist">
+        <button role="tab" data-pestania="platos" aria-selected="${esPlatos}">Platos</button>
+        <button role="tab" data-pestania="guarniciones" aria-selected="${!esPlatos}">Guarniciones</button>
+      </div></div>
+    </div>
+    <div class="acciones">
+      <button class="btn btn-marca btn-chico" id="nuevo">${esPlatos ? "Agregar plato" : "Agregar guarnición"}</button>
+      <label class="solo-lectores" for="filtro">Buscar</label>
+      <input id="filtro" class="buscar-chico" placeholder="${esPlatos ? "Buscar plato" : "Buscar guarnición"}">
+      ${esPlatos ? `<select id="filtro-tipo" aria-label="Tipo">${opcionesSelect(TIPOS.map((t) => [t, t]), "", { vacio: "Todos los tipos" })}</select>` : ""}
+    </div>
+    <div class="catalogo-layout">
+      <table class="catalogo">
+        <thead><tr>${esPlatos
+    ? "<th>Plato</th><th>Tipo</th><th>Proteína</th><th>Guarnición por defecto</th><th>Estado</th>"
+    : "<th>Guarnición</th><th>Estado</th>"}<th><span class="solo-lectores">Acciones</span></th></tr></thead>
+        <tbody id="tabla"></tbody>
+      </table>
+      <form class="ficha" id="ficha" hidden></form>
+    </div>`;
+
+  $$("[data-pestania]").forEach((b) => b.addEventListener("click", () => {
+    estado.pestania = b.dataset.pestania;
+    mostrarVista();
+  }));
+
+  const pintarTabla = () => {
+    const t = normalizar($("#filtro").value.trim());
+    const tipo = $("#filtro-tipo")?.value ?? "";
+    if (esPlatos) {
+      $("#tabla").innerHTML = platos
+        .filter((p) => (!t || normalizar(p.nombre).includes(t)) && (!tipo || p.tipo === tipo))
+        .map((p) => `<tr class="${p.activo ? "" : "pausado"}">
+          <td>${esc(p.nombre)}${p.descripcion ? `<span class="det">${esc(p.descripcion)}</span>` : ""}</td>
+          <td>${esc(p.tipo ?? "")}</td><td>${esc(p.proteina ?? "")}</td>
+          <td>${esc(nombreGuarni[p.guarnicion_default_id] ?? "Ninguna")}</td>
+          <td><span class="estado-plato">${p.activo ? "Disponible" : "Pausado"}</span></td>
+          <td><button class="link" data-editar="${p.id}">Editar</button></td></tr>`).join("")
+        || '<tr><td colspan="6" class="det">No hay platos que coincidan.</td></tr>';
+    } else {
+      $("#tabla").innerHTML = guarniciones
+        .filter((g) => !t || normalizar(g.nombre).includes(t))
+        .map((g) => `<tr class="${g.activa ? "" : "pausado"}"><td>${esc(g.nombre)}</td>
+          <td><span class="estado-plato">${g.activa ? "Activa" : "Pausada"}</span></td>
+          <td><button class="link" data-editar="${g.id}">Editar</button></td></tr>`).join("")
+        || '<tr><td colspan="3" class="det">No hay guarniciones que coincidan.</td></tr>';
+    }
+    $$("[data-editar]").forEach((b) => b.addEventListener("click", () => abrirFicha(Number(b.dataset.editar))));
+  };
+
+  const ficha = $("#ficha");
+  const abrirFicha = (id, nombreSugerido = "") => {
+    if (esPlatos) {
+      const p = platos.find((x) => x.id === id) ?? {
+        nombre: nombreSugerido, descripcion: "", tipo: "Clásico", proteina: "", guarnicion_default_id: null, activo: true,
+      };
+      ficha.innerHTML = `
+        <h2>${id ? "Editar plato" : "Plato nuevo"}</h2>
+        <div class="campo"><label for="p-nombre">Nombre</label><input id="p-nombre" required maxlength="200" value="${esc(p.nombre)}" placeholder="Ej.: Pollo al verdeo"></div>
+        <div class="campo"><label for="p-desc">Descripción corta</label><input id="p-desc" maxlength="300" value="${esc(p.descripcion ?? "")}" placeholder="Ej.: Pata y muslo, con salsa de verdeo"><small>La ve el empleado debajo del nombre.</small></div>
+        <div class="dos">
+          <div class="campo"><label for="p-tipo">Tipo</label><select id="p-tipo">${opcionesSelect(TIPOS.map((t) => [t, t]), p.tipo, { vacio: "Sin tipo" })}</select></div>
+          <div class="campo"><label for="p-prot">Proteína</label><select id="p-prot">${opcionesSelect(PROTEINAS.map((t) => [t, t]), p.proteina, { vacio: "Sin indicar" })}</select></div>
+        </div>
+        <div class="campo"><label for="p-guarni">Guarnición por defecto</label><select id="p-guarni">${opcionesSelect(guarniciones.filter((g) => g.activa || g.id === p.guarnicion_default_id).map((g) => [g.id, g.nombre]), p.guarnicion_default_id, { vacio: "Ninguna" })}</select></div>
+        <label class="check"><input type="checkbox" id="p-activo" ${p.activo ? "checked" : ""}> Disponible para armar menús</label>
+        <div class="ficha-botones">
+          <button class="btn btn-marca btn-chico" type="submit">Guardar plato</button>
+          <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button>
+        </div>`;
+    } else {
+      const g = guarniciones.find((x) => x.id === id) ?? { nombre: "", activa: true };
+      ficha.innerHTML = `
+        <h2>${id ? "Editar guarnición" : "Guarnición nueva"}</h2>
+        <div class="campo"><label for="g-nombre">Nombre</label><input id="g-nombre" required maxlength="200" value="${esc(g.nombre)}" placeholder="Ej.: Papas asadas"></div>
+        <label class="check"><input type="checkbox" id="g-activa" ${g.activa ? "checked" : ""}> Se ofrece en el menú</label>
+        <div class="ficha-botones">
+          <button class="btn btn-marca btn-chico" type="submit">Guardar guarnición</button>
+          <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button>
+        </div>`;
+    }
+    ficha.dataset.id = id ?? "";
+    ficha.hidden = false;
+    $("#cerrar-ficha").addEventListener("click", () => { ficha.hidden = true; });
+    ficha.querySelector("input").focus();
+  };
+
+  ficha.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const id = ficha.dataset.id;
+    let url;
+    let cuerpo;
+    let nombre;
+    if (esPlatos) {
+      nombre = $("#p-nombre").value.trim();
+      url = "/api/platos";
+      cuerpo = {
+        nombre,
+        descripcion: $("#p-desc").value.trim() || null,
+        tipo: $("#p-tipo").value || null,
+        proteina: $("#p-prot").value || null,
+        guarnicion_default_id: $("#p-guarni").value ? Number($("#p-guarni").value) : null,
+        activo: $("#p-activo").checked,
+      };
+    } else {
+      nombre = $("#g-nombre").value.trim();
+      url = "/api/guarniciones";
+      cuerpo = { nombre, activa: $("#g-activa").checked };
+    }
+    if (!nombre) return avisar("Escribí el nombre.");
+    hacer(() => pedir(id ? `${url}/${id}` : url, { metodo: id ? "PATCH" : "POST", cuerpo }),
+      id ? `Guardaste los cambios de ${nombre}.` : `Agregaste ${nombre} al catálogo.`);
+  });
+
+  $("#nuevo").addEventListener("click", () => abrirFicha(null));
+  $("#filtro").addEventListener("input", pintarTabla);
+  $("#filtro-tipo")?.addEventListener("change", pintarTabla);
+  pintarTabla();
+  if (esPlatos && estado.nuevoPlato !== null) {
+    abrirFicha(null, estado.nuevoPlato);
+    estado.nuevoPlato = null;
+  }
+}
+
+// =====================================================================
+// EMPRESAS Y EMPLEADOS
+// =====================================================================
+
+async function vistaEmpresas() {
+  const empresas = await traerEmpresas();
+  vista.innerHTML = `
+    <div class="cab-pag"><div><h1>Empresas</h1><p class="sub">Clientas que piden por el portal.</p></div></div>
+    <div class="acciones"><button class="btn btn-marca btn-chico" id="nueva-empresa">Agregar empresa</button></div>
+    <div class="catalogo-layout">
+      <table>
+        <thead><tr><th>Empresa</th><th>Entrega</th><th>Dirección</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+        <tbody>${empresas.map((e) => `<tr class="${e.activa ? "" : "fila-baja"}">
+          <td><a href="#empresas/${e.id}">${esc(e.nombre)}</a></td><td>${esc(hora(e.horario_entrega))}</td>
+          <td>${esc(e.direccion ?? "")}</td><td>${e.activa ? "Activa" : "Inactiva"}</td>
+          <td><a class="link" href="#empresas/${e.id}">Ver empleados y links</a></td></tr>`).join("")
+          || '<tr><td colspan="5" class="det">Todavía no hay empresas.</td></tr>'}</tbody>
+      </table>
+      <form class="ficha" id="ficha" hidden>
+        <h2>Empresa nueva</h2>
+        ${camposEmpresa({})}
+        <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Guardar empresa</button>
+          <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button></div>
+      </form>
+    </div>`;
+  const ficha = $("#ficha");
+  $("#nueva-empresa").addEventListener("click", () => { ficha.hidden = false; $("#e-nombre").focus(); });
+  $("#cerrar-ficha").addEventListener("click", () => { ficha.hidden = true; });
+  ficha.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const datos = datosEmpresa();
+    hacer(async () => {
+      const nueva = await pedir("/api/empresas", { metodo: "POST", cuerpo: datos });
+      location.hash = `#empresas/${nueva.id}`;
+    }, `Agregaste ${datos.nombre}.`, { redibujar: false });
+  });
+}
+
+function camposEmpresa(e) {
+  return `
+    <div class="campo"><label for="e-nombre">Nombre</label><input id="e-nombre" required maxlength="120" value="${esc(e.nombre ?? "")}"></div>
+    <div class="campo"><label for="e-dir">Dirección de entrega</label><input id="e-dir" maxlength="200" value="${esc(e.direccion ?? "")}"></div>
+    <div class="campo"><label for="e-hora">Horario de entrega</label><input id="e-hora" type="time" value="${esc(hora(e.horario_entrega))}"></div>`;
+}
+
+function datosEmpresa() {
+  return {
+    nombre: $("#e-nombre").value.trim(),
+    direccion: $("#e-dir").value.trim() || null,
+    horario_entrega: $("#e-hora").value || null,
+  };
+}
+
+async function vistaEmpresa(id) {
+  const [empresa, empleados] = await Promise.all([
+    pedir(`/api/empresas/${id}`),
+    pedir(`/api/empresas/${id}/empleados`),
+  ]);
+  const activos = empleados.filter((x) => x.activo);
+  const link = linkEmpresa(empresa);
+
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>${esc(esTasty() ? empresa.nombre : "Empleados")}</h1>
+        <p class="sub">${esc([empresa.direccion, empresa.horario_entrega ? `entrega a las ${hora(empresa.horario_entrega)}` : ""].filter(Boolean).join(", ") || (esTasty() ? "Sin dirección cargada" : empresa.nombre))}${empresa.activa ? "" : " · Inactiva"}</p></div>
+      ${esTasty() ? '<div class="filtros"><a class="btn btn-suave btn-chico" href="#empresas">Volver a empresas</a><button class="btn btn-suave btn-chico" id="editar-empresa">Editar datos</button></div>' : ""}
+    </div>
+
+    ${esTasty() ? `<form class="ficha bloque" id="ficha-empresa" hidden>
+      <h2>Datos de la empresa</h2>${camposEmpresa(empresa)}
+      <label class="check"><input type="checkbox" id="e-activa" ${empresa.activa ? "checked" : ""}> Activa (sus empleados pueden pedir)</label>
+      <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Guardar cambios</button>
+        <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button></div>
+    </form>` : ""}
+
+    <section class="bloque">
+      <h2>Link para los empleados</h2>
+      <p>Con este link cada empleado se registra con su nombre la primera vez. Pasalo por el grupo de la empresa.</p>
+      <div class="link-copiar">
+        <label class="solo-lectores" for="link-empresa">Link de la empresa</label>
+        <input id="link-empresa" readonly value="${esc(link)}">
+        <button class="btn btn-marca btn-chico" id="copiar-link">Copiar link</button>
+        <button class="btn btn-suave btn-chico" id="regenerar-link">Generar uno nuevo</button>
+      </div>
+    </section>
+
+    <section class="bloque">
+      <h2>Empleados <small>${activos.length} ${activos.length === 1 ? "activo" : "activos"}</small></h2>
+      <p>El link personal sirve para entrar desde otro celular o computadora sin registrarse de nuevo.</p>
+      <table>
+        <thead><tr><th>Nombre</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+        <tbody>${empleados.map((x) => `<tr class="${x.activo ? "" : "fila-baja"}">
+          <td>${esc(x.nombre)}</td><td>${x.activo ? "Activo" : "De baja"}</td>
+          <td><div class="acciones-fila">${x.activo ? `
+            <button class="link" data-copiar="${x.id}">Copiar link personal</button>
+            <button class="link" data-regenerar="${x.id}">Nuevo link personal</button>
+            <button class="link" data-baja="${x.id}">Dar de baja</button>` : `
+            <button class="link" data-alta="${x.id}">Reactivar</button>`}</div></td></tr>`).join("")
+          || '<tr><td colspan="3" class="det">Todavía no se registró nadie. Pasales el link de arriba.</td></tr>'}</tbody>
+      </table>
+      ${esTasty() ? `<form class="form-linea" id="form-empleado">
+        <label class="solo-lectores" for="nuevo-empleado">Nombre del empleado</label>
+        <input id="nuevo-empleado" placeholder="Nombre y apellido" maxlength="120" required>
+        <button class="btn btn-suave btn-chico" type="submit">Agregar empleado</button>
+      </form>` : ""}
+    </section>`;
+
+  const porId = Object.fromEntries(empleados.map((x) => [x.id, x]));
+  $("#copiar-link").addEventListener("click", () => copiar(link, "Link de la empresa copiado."));
+  $("#regenerar-link").addEventListener("click", () => {
+    if (!window.confirm("El link actual va a dejar de funcionar para registrarse. Los empleados ya registrados siguen entrando igual. ¿Generar uno nuevo?")) return;
+    hacer(() => pedir(`/api/empresas/${id}/regenerar-token`, { metodo: "POST" }), "Listo: hay un link nuevo para compartir.");
+  });
+  $$("[data-copiar]").forEach((b) => b.addEventListener("click", () => {
+    const x = porId[b.dataset.copiar];
+    copiar(linkPersonal(x), `Link personal de ${x.nombre} copiado.`);
+  }));
+  $$("[data-regenerar]").forEach((b) => b.addEventListener("click", () => {
+    const x = porId[b.dataset.regenerar];
+    if (!window.confirm(`Los dispositivos donde ${x.nombre} ya entró van a dejar de reconocerlo. ¿Generar un link personal nuevo?`)) return;
+    hacer(async () => {
+      const nuevo = await pedir(`/api/empleados/${x.id}/regenerar-token`, { metodo: "POST" });
+      await copiar(linkPersonal(nuevo), `Link nuevo de ${x.nombre} copiado.`);
+    });
+  }));
+  $$("[data-baja]").forEach((b) => b.addEventListener("click", () => {
+    const x = porId[b.dataset.baja];
+    if (!window.confirm(`${x.nombre} no va a poder pedir más. Sus pedidos anteriores quedan guardados. ¿Dar de baja?`)) return;
+    hacer(() => pedir(`/api/empleados/${x.id}`, { metodo: "PATCH", cuerpo: { activo: false } }), `${x.nombre} quedó de baja.`);
+  }));
+  $$("[data-alta]").forEach((b) => b.addEventListener("click", () => {
+    const x = porId[b.dataset.alta];
+    hacer(() => pedir(`/api/empleados/${x.id}`, { metodo: "PATCH", cuerpo: { activo: true } }), `${x.nombre} está activo de nuevo.`);
+  }));
+
+  if (!esTasty()) return;
+  const ficha = $("#ficha-empresa");
+  $("#editar-empresa").addEventListener("click", () => { ficha.hidden = false; $("#e-nombre").focus(); });
+  $("#cerrar-ficha").addEventListener("click", () => { ficha.hidden = true; });
+  ficha.addEventListener("submit", (e) => {
+    e.preventDefault();
+    hacer(() => pedir(`/api/empresas/${id}`, { metodo: "PATCH", cuerpo: { ...datosEmpresa(), activa: $("#e-activa").checked } }),
+      "Datos de la empresa guardados.");
+  });
+  $("#form-empleado").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = $("#nuevo-empleado").value.trim();
+    if (!nombre) return;
+    hacer(() => pedir(`/api/empresas/${id}/empleados`, { metodo: "POST", cuerpo: { nombre } }), `Agregaste a ${nombre}.`);
+  });
+}
+
+// =====================================================================
+// FERIADOS
+// =====================================================================
+
+async function vistaFeriados() {
+  const anio = estado.anioFeriados;
+  const feriados = await pedir(`/api/feriados?anio=${anio}`);
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>Feriados ${anio}</h1><p class="sub">Ese día no hay entregas y los cierres se corren al día hábil anterior.</p></div>
+      <div class="filtros navegar-semana">
+        <button class="btn btn-suave btn-chico" id="anio-anterior" aria-label="Año anterior">‹</button>
+        <button class="btn btn-suave btn-chico" id="anio-siguiente" aria-label="Año siguiente">›</button>
+      </div>
+    </div>
+    <form class="form-linea" id="form-feriado">
+      <label class="solo-lectores" for="f-dia">Fecha</label><input id="f-dia" type="date" required>
+      <label class="solo-lectores" for="f-desc">Descripción</label><input id="f-desc" placeholder="Ej.: Navidad" maxlength="120">
+      <button class="btn btn-marca btn-chico" type="submit">Agregar feriado</button>
+    </form>
+    <div class="bloque">
+      <table>
+        <thead><tr><th>Fecha</th><th>Descripción</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+        <tbody>${feriados.map((f) => `<tr><td>${esc(cap(fechaLarga(f.fecha)))}</td><td>${esc(f.descripcion ?? "")}</td>
+          <td><button class="link" data-quitar="${f.fecha}">Quitar</button></td></tr>`).join("")
+          || `<tr><td colspan="3" class="det">No hay feriados cargados para ${anio}.</td></tr>`}</tbody>
+      </table>
+    </div>`;
+  $("#anio-anterior").addEventListener("click", () => { estado.anioFeriados -= 1; mostrarVista(); });
+  $("#anio-siguiente").addEventListener("click", () => { estado.anioFeriados += 1; mostrarVista(); });
+  $("#form-feriado").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const fecha = $("#f-dia").value;
+    if (!fecha) return;
+    estado.anioFeriados = Number(fecha.slice(0, 4));
+    hacer(() => pedir("/api/feriados", { metodo: "POST", cuerpo: { fecha, descripcion: $("#f-desc").value.trim() || null } }),
+      `Agregaste el feriado del ${fechaCorta(fecha)}.`);
+  });
+  $$("[data-quitar]").forEach((b) => b.addEventListener("click", () =>
+    hacer(() => pedir(`/api/feriados/${b.dataset.quitar}`, { metodo: "DELETE" }), "Feriado quitado.")));
+}
+
+// =====================================================================
+// USUARIOS
+// =====================================================================
+
+async function vistaUsuarios() {
+  const [usuarios, empresas] = await Promise.all([pedir("/api/usuarios"), traerEmpresas()]);
+  const nombreEmpresa = Object.fromEntries(empresas.map((e) => [e.id, e.nombre]));
+  vista.innerHTML = `
+    <div class="cab-pag"><div><h1>Usuarios</h1><p class="sub">Quiénes entran a este panel con usuario y contraseña.</p></div></div>
+    <form class="form-linea" id="form-usuario" autocomplete="off">
+      <label class="solo-lectores" for="u-usuario">Usuario</label><input id="u-usuario" placeholder="Usuario" minlength="3" maxlength="60" required autocapitalize="none">
+      <label class="solo-lectores" for="u-pass">Contraseña</label><input id="u-pass" type="password" placeholder="Contraseña (8 o más)" minlength="8" required autocomplete="new-password">
+      <label class="solo-lectores" for="u-rol">Rol</label>
+      <select id="u-rol">${opcionesSelect([["tasty", "Equipo Tasty"], ["admin_empresa", "Admin de una empresa"]], "tasty")}</select>
+      <label class="solo-lectores" for="u-empresa">Empresa</label>
+      <select id="u-empresa" hidden>${opcionesSelect(empresas.map((e) => [e.id, e.nombre]), "")}</select>
+      <button class="btn btn-marca btn-chico" type="submit">Agregar usuario</button>
+    </form>
+    <div class="bloque">
+      <table>
+        <thead><tr><th>Usuario</th><th>Rol</th><th>Estado</th><th><span class="solo-lectores">Acciones</span></th></tr></thead>
+        <tbody>${usuarios.map((u) => `<tr class="${u.activo ? "" : "fila-baja"}">
+          <td>${esc(u.usuario)}</td>
+          <td>${u.rol === "tasty" ? "Equipo Tasty" : `Admin de ${esc(nombreEmpresa[u.empresa_id] ?? "")}`}</td>
+          <td>${u.activo ? "Activo" : "De baja"}</td>
+          <td><div class="acciones-fila">
+            <button class="link" data-pass="${u.id}">Nueva contraseña</button>
+            ${u.id === yo.id ? "" : `<button class="link" data-activo="${u.id}" data-valor="${!u.activo}">${u.activo ? "Dar de baja" : "Reactivar"}</button>`}
+          </div></td></tr>`).join("")}</tbody>
+      </table>
+    </div>`;
+
+  const porId = Object.fromEntries(usuarios.map((u) => [u.id, u]));
+  $("#u-rol").addEventListener("change", (e) => { $("#u-empresa").hidden = e.target.value !== "admin_empresa"; });
+  $("#form-usuario").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const rol = $("#u-rol").value;
+    const usuario = $("#u-usuario").value.trim();
+    hacer(() => pedir("/api/usuarios", {
+      metodo: "POST",
+      cuerpo: {
+        usuario, password: $("#u-pass").value, rol,
+        empresa_id: rol === "admin_empresa" ? Number($("#u-empresa").value) : null,
+      },
+    }), `Agregaste el usuario ${usuario}.`);
+  });
+  $$("[data-activo]").forEach((b) => b.addEventListener("click", () => {
+    const u = porId[b.dataset.activo];
+    const activo = b.dataset.valor === "true";
+    hacer(() => pedir(`/api/usuarios/${u.id}`, { metodo: "PATCH", cuerpo: { activo } }),
+      activo ? `${u.usuario} está activo de nuevo.` : `${u.usuario} quedó de baja.`);
+  }));
+  $$("[data-pass]").forEach((b) => b.addEventListener("click", () => {
+    const u = porId[b.dataset.pass];
+    const cuerpo = abrirModal(`Nueva contraseña para ${u.usuario}`, `
+      <form class="form-modal" id="form-reset">
+        <div class="campo"><label for="r-pass">Contraseña nueva</label>
+          <input id="r-pass" type="password" minlength="8" required autocomplete="new-password">
+          <small>Pasásela por un canal privado. Puede cambiarla después desde el panel.</small></div>
+        <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Guardar contraseña</button></div>
+      </form>`);
+    $("#form-reset", cuerpo).addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const ok = await hacer(() => pedir(`/api/usuarios/${u.id}`, { metodo: "PATCH", cuerpo: { password: $("#r-pass").value } }),
+        `Contraseña de ${u.usuario} cambiada.`);
+      if (ok) cerrarModal();
+    });
+  }));
+}
+
+iniciar();

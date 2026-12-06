@@ -61,17 +61,23 @@ class EmpleadoOut(_Salida):
 # ---------------------------------------------------------------- catálogo y feriados
 
 
+Descripcion = Field(default=None, max_length=300)
+
+
 class PlatoCrear(BaseModel):
     nombre: str = Nombre
     tipo: str | None = None
     proteina: str | None = None
+    descripcion: str | None = Descripcion
     guarnicion_default_id: int | None = None
+    activo: bool = True
 
 
 class PlatoActualizar(BaseModel):
     nombre: str | None = Field(default=None, min_length=1, max_length=200)
     tipo: str | None = None
     proteina: str | None = None
+    descripcion: str | None = Descripcion
     guarnicion_default_id: int | None = None
     activo: bool | None = None
 
@@ -81,6 +87,7 @@ class PlatoOut(_Salida):
     nombre: str
     tipo: str | None
     proteina: str | None
+    descripcion: str | None
     guarnicion_default_id: int | None
     activo: bool
 
@@ -88,6 +95,7 @@ class PlatoOut(_Salida):
 class GuarnicionCrear(BaseModel):
     nombre: str = Nombre
     tipo: str | None = None
+    activa: bool = True
 
 
 class GuarnicionActualizar(BaseModel):
@@ -121,11 +129,6 @@ class FechaCrear(BaseModel):
     hora_entrega: time | None = Field(
         default=None, description="Si se omite, se usa el horario de la empresa."
     )
-    plato_ids: list[int] = []
-    guarnicion_ids: list[int] = []
-    copiar_menu_de: int | None = Field(
-        default=None, description="Id de otra fecha de entrega de la que copiar el menú."
-    )
     cierre_manual: datetime | None = Field(
         default=None, description="Cierre fijado a mano. Sin zona horaria = hora de Argentina."
     )
@@ -133,11 +136,14 @@ class FechaCrear(BaseModel):
 
 class FechaActualizar(BaseModel):
     hora_entrega: time | None = None
-    plato_ids: list[int] | None = None
-    guarnicion_ids: list[int] | None = None
     cierre_manual: datetime | None = Field(
         default=None, description="Enviar null para volver al cierre automático."
     )
+
+
+def _hora_local(valor: datetime) -> str:
+    zona = ZoneInfo(get_settings().timezone)
+    return valor.replace(tzinfo=UTC).astimezone(zona).isoformat()
 
 
 class FechaOut(_Salida):
@@ -147,13 +153,55 @@ class FechaOut(_Salida):
     hora_entrega: time | None
     cierre_at: datetime
     cierre_manual: bool
-    platos: list[PlatoOut]
-    guarniciones: list[GuarnicionOut]
 
     @field_serializer("cierre_at")
     def _cierre_en_hora_local(self, valor: datetime) -> str:
-        zona = ZoneInfo(get_settings().timezone)
-        return valor.replace(tzinfo=UTC).astimezone(zona).isoformat()
+        return _hora_local(valor)
+
+
+# ---------------------------------------------------------------- menú
+
+
+class PlatoIds(BaseModel):
+    plato_ids: list[int]
+
+
+class MenuDiaOut(_Salida):
+    especiales: list[PlatoOut]
+    fijos: list[PlatoOut]
+    guarniciones: list[GuarnicionOut]
+
+
+class EntregaDiaOut(BaseModel):
+    fecha_entrega_id: int
+    empresa_id: int
+    empresa: str
+    hora_entrega: time | None
+    pedidos: int
+    cierre_at: datetime
+    cierre_manual: bool
+
+    @field_serializer("cierre_at")
+    def _cierre_en_hora_local(self, valor: datetime) -> str:
+        return _hora_local(valor)
+
+
+class DiaPanelOut(BaseModel):
+    fecha: date
+    feriado: str | None
+    cierre: datetime
+    especiales: list[PlatoOut]
+    entregas: list[EntregaDiaOut]
+
+    @field_serializer("cierre")
+    def _cierre_en_hora_local(self, valor: datetime) -> str:
+        return _hora_local(valor)
+
+
+class SemanaMenuOut(BaseModel):
+    lunes: date
+    fijos: list[PlatoOut]
+    dias: list[DiaPanelOut]
 
 
 # ---------------------------------------------------------------- pedidos
@@ -207,6 +255,7 @@ class DiaOut(BaseModel):
     abierto: bool
     fecha_entrega: FechaOut | None
     pedido: PedidoOut | None
+    menu: MenuDiaOut | None = None
 
 
 class SemanaOut(BaseModel):

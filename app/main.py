@@ -1,12 +1,26 @@
+from pathlib import Path
+
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.config import get_settings, validar_configuracion
 from app.db import get_db
 from app.errores import ErrorDominio
-from app.routers import acceso, auth, catalogo, empresas, fechas, mi, pedidos, usuarios
+from app.routers import (
+    acceso,
+    auth,
+    catalogo,
+    empresas,
+    fechas,
+    menu,
+    mi,
+    paginas,
+    pedidos,
+    usuarios,
+)
 
 settings = get_settings()
 validar_configuracion(settings)
@@ -15,10 +29,35 @@ validar_configuracion(settings)
 docs = (
     {} if not settings.es_produccion else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 )
-app = FastAPI(title="Tasty Lunch · Pedidos", version="0.3.0", **docs)
+app = FastAPI(title="Tasty Lunch · Pedidos", version="0.4.0", **docs)
 
-for modulo in (auth, usuarios, empresas, catalogo, fechas, pedidos, acceso, mi):
+for modulo in (auth, usuarios, empresas, catalogo, menu, fechas, pedidos, acceso, mi, paginas):
     app.include_router(modulo.router)
+
+app.mount(
+    "/static",
+    StaticFiles(directory=Path(__file__).resolve().parent / "static"),
+    name="static",
+)
+
+# Las páginas solo cargan recursos propios. /docs usa Swagger desde un CDN, así que queda afuera.
+CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+    "connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+    "form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def cabeceras_de_seguridad(request: Request, call_next):
+    respuesta = await call_next(request)
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    # Los links de acceso llevan un token en la URL: que no viaje como Referer a otros sitios.
+    respuesta.headers["Referrer-Policy"] = "no-referrer"
+    respuesta.headers["X-Frame-Options"] = "DENY"
+    if not request.url.path.startswith(("/docs", "/redoc")):
+        respuesta.headers["Content-Security-Policy"] = CSP
+    return respuesta
 
 
 @app.exception_handler(ErrorDominio)

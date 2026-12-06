@@ -27,8 +27,6 @@ def escenario(db):
     fecha = FechaEntrega(
         empresa_id=empresa.id, fecha=date(2026, 12, 16), cierre_at=datetime(2026, 12, 14, 20, 0)
     )
-    fecha.platos.append(plato)
-    fecha.guarniciones.append(guarnicion)
     db.add_all([empleado, plato, guarnicion, fecha])
     db.commit()
     return empleado, plato, guarnicion, fecha

@@ -33,7 +33,13 @@ jobs:
         run: |
           docker run -d --name app -p 8000:8000 tasty-pedidos
           for i in $(seq 1 20); do
-            curl -fs http://localhost:8000/health && exit 0
+            if curl -fs http://localhost:8000/health; then
+              # Las páginas y los archivos estáticos también tienen que estar en la imagen.
+              curl -fs -o /dev/null http://localhost:8000/panel
+              curl -fs -o /dev/null http://localhost:8000/static/css/tasty.css
+              curl -fs -o /dev/null http://localhost:8000/static/js/panel.js
+              exit 0
+            fi
             sleep 1
           done
           docker logs app
