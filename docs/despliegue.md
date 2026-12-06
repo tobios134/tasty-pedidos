@@ -11,11 +11,16 @@ repositorio.
 | Máquina en Fly.io | `shared-cpu-1x` con 256 MB, siempre prendida, en São Paulo (`gru`) | ~USD 2,2/mes |
 | Volumen en Fly.io | Disco de 1 GB donde vive `tasty.db` | ~USD 0,15/mes |
 | Bucket en Cloudflare R2 | 30 copias comprimidas de la base (pocos MB) | USD 0 (plan gratuito de 10 GB) |
-| **Total** | | **~USD 2,5/mes**, lejos del tope de USD 10 |
+| **Total** | | **~USD 2,5/mes** de uso, lejos del tope de USD 10 |
 
 Precios vistos en diciembre de 2026 en las páginas de [Fly.io](https://fly.io/pricing/) y
-[Cloudflare R2](https://developers.cloudflare.com/r2/pricing/). Fly cobra por uso: revisar la
-factura del primer mes.
+[Cloudflare R2](https://developers.cloudflare.com/r2/pricing/).
+
+**Plan de Fly:** se eligió **Free**, que incluye USD 5 de uso por mes, así que el uso de arriba
+debería quedar cubierto. Si un mes se pasa de USD 5, Fly cambia solo a Pay As You Go y la app
+sigue andando; solo se paga el excedente. El plan Free permite una sola persona administradora
+y soporte solo por el foro: si hace falta sumar a alguien de Tasty o tener soporte por mail,
+pasar a Pay As You Go. Revisar la factura del primer mes.
 
 ## 1. Cloudflare R2 (destino de las copias)
 
@@ -32,7 +37,7 @@ factura del primer mes.
 
 ## 2. Fly.io (el servidor)
 
-1. Crear la cuenta en [fly.io](https://fly.io/app/sign-up) y cargar la tarjeta.
+1. Crear la cuenta en [fly.io](https://fly.io/app/sign-up) y elegir el plan Free (ver arriba).
 2. Instalar la herramienta `fly` en Windows (PowerShell):
 
    ```powershell
@@ -57,12 +62,22 @@ factura del primer mes.
    fly volumes create tasty_datos --region gru --size 1
    ```
 
-5. Cargar los secretos. Generar la clave de sesión con
-   `python -c "import secrets; print(secrets.token_urlsafe(48))"` y reemplazar cada valor:
+5. Cargar los secretos de a uno, en una ventana de PowerShell aparte. Generar la clave de
+   sesión con `.venv\Scripts\python -c "import secrets; print(secrets.token_urlsafe(48))"` y
+   reemplazar cada valor:
 
    ```powershell
-   fly secrets set TASTY_SECRET_KEY="<clave generada>" TASTY_R2_ACCOUNT_ID="<account id>" TASTY_R2_ACCESS_KEY_ID="<access key id>" TASTY_R2_SECRET_ACCESS_KEY="<secret access key>" TASTY_R2_BUCKET="tasty-backups"
+   fly secrets set -a tasty-pedidos --stage TASTY_SECRET_KEY=<clave generada>
+   fly secrets set -a tasty-pedidos --stage TASTY_R2_ACCOUNT_ID=<account id>
+   fly secrets set -a tasty-pedidos --stage TASTY_R2_ACCESS_KEY_ID=<access key id>
+   fly secrets set -a tasty-pedidos --stage TASTY_R2_SECRET_ACCESS_KEY=<secret access key>
+   fly secrets set -a tasty-pedidos --stage TASTY_R2_BUCKET=tasty-backups
+   fly secrets list -a tasty-pedidos
    ```
+
+   Al final, borrar el historial de PowerShell para que las claves no queden guardadas:
+   `Remove-Item (Get-PSReadLineOption).HistorySavePath`. El Account ID de Cloudflare es la tira
+   de 32 caracteres que aparece en la dirección del panel (`dash.cloudflare.com/<account id>/...`).
 
    Si falta alguna variable de R2 la app no arranca en producción, a propósito: sin ellas no
    habría copias fuera del servidor.
@@ -82,7 +97,7 @@ factura del primer mes.
    fly ssh console
    ```
 
-   y adentro de la consola:
+   y adentro de la consola (donde dice `root@...:/srv#`, no en PowerShell):
 
    ```sh
    tasty crear-usuario-tasty rocio

@@ -145,7 +145,7 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 
 ## 10e. Decisiones de la Etapa 6 (despliegue y backups)
 
-- Hosting en Fly.io: una máquina `shared-cpu-1x` de 256 MB siempre prendida en São Paulo y un volumen de 1 GB, unos USD 2,5 por mes. Render quedaba en USD 7,25 o más (plan Starter más disco), porque su plan gratis no admite disco.
+- Hosting en Fly.io: una máquina `shared-cpu-1x` de 256 MB siempre prendida en São Paulo y un volumen de 1 GB, unos USD 2,5 por mes de uso, cubiertos por el plan Free de Fly (USD 5 de uso por mes). Es para uso real, no solo para el piloto. Render quedaba en USD 7,25 o más (plan Starter más disco), porque su plan gratis no admite disco.
 - Una sola máquina, porque SQLite no se comparte entre máquinas. El volumen tiene además instantáneas diarias de Fly.
 - Copias: la app revisa cada hora y copia si la última tiene 24 h o más (API de backup de SQLite, gzip, R2, 30 copias). El panel avisa si pasan más de 36 h. En producción la app no arranca con copias automáticas y sin credenciales de R2.
 - Restauración por consola (`tasty restaurar-backup`): pide confirmación y guarda la base anterior en `/data/resguardos/`.
