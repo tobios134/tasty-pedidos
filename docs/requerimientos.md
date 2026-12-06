@@ -137,6 +137,12 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - Seguridad de las páginas: solo recursos propios (Content-Security-Policy), `Referrer-Policy: no-referrer` para que los tokens de los links no viajen a otros sitios, y todo dato de la API se escapa antes de mostrarse.
 - Pendiente: mostrar en la semana del empleado que un día es feriado (hoy dice "No hay entrega este día").
 
+## 10d. Decisiones de la Etapa 5 (salidas)
+
+- Etiquetas: mismo formato que el Word modelo de Tasty (A4, márgenes de 0,5", 2 columnas, Calibri 16, una etiqueta por párrafo que no se parte). Cada una lleva nombre y empresa, "F. Elab.: DD/MM/AAAA" y la vianda ("Plato con guarnición"; si el plato ya dice "con" o "relleno", la guarnición va después de una coma). Ordenadas por empresa y nombre; las canceladas no salen. La fecha de elaboración se elige al descargar (por defecto, la de entrega).
+- Hoja de reparto: página imprimible del panel, una hoja por empresa, ordenadas por horario de entrega.
+- Exportación: Excel con hoja "Pedidos" y hoja "Consolidado"; CSV con `;` y BOM para que Excel en español lo abra bien. Rango máximo de un año. El admin de empresa también puede exportar, solo su empresa.
+
 ## 11. Etapas propuestas
 
 1. **Base:** proyecto, estructura, modelos, migraciones, CI con tests, Docker.

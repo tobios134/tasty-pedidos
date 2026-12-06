@@ -322,3 +322,24 @@ td .chip + .chip { margin-left: .3rem; }
 .modal-cuerpo .buscar-input { margin: 0; width: 100%; }
 .modal-cuerpo .resultados { padding: 0; }
 .modal-cuerpo .buscador-pie { padding-left: 0; padding-right: 0; }
+/* Salidas: hoja de reparto e impresión */
+.form-modal .dos { display: grid; grid-template-columns: 1fr 1fr; gap: .7rem; }
+.parada { padding: 1.4rem 0; border-bottom: 1px solid var(--linea); }
+.parada-cab { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3rem 1rem; margin-bottom: .9rem; }
+.parada-cab h2 { font-size: 1.5rem; }
+.parada-cab p { color: var(--marron-suave); }
+.parada-total { margin-left: auto; font-family: var(--f-titulo); color: var(--marron) !important; }
+.casilla { width: 2rem; text-align: center; font-size: 1.1rem; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { font-size: 11pt; }
+  .lateral, .no-imprimir, .aviso, .velo, .buscador { display: none !important; }
+  .panel { display: block; min-height: 0; }
+  .principal { padding: 0; max-width: none; }
+  .cab-pag { border-bottom: 0; padding-bottom: .4rem; }
+  .parada { border-bottom: 0; break-inside: avoid; }
+  .parada + .parada { break-before: page; }
+  .columnas { grid-template-columns: 1fr 1.4fr; gap: 1.2rem; }
+  tbody tr:hover { background: none; }
+}

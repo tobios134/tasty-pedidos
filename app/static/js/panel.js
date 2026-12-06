@@ -1,6 +1,6 @@
 // Panel de Tasty (y de los admins de empresa). Una sola página con vistas por #hash.
 import {
-  api, avisar, cap, cierreCorto, copiar, esc, fechaCorta, fechaLarga, hora, hoyISO,
+  api, avisar, cap, cierreCorto, copiar, descargar, esc, fechaCorta, fechaLarga, hora, hoyISO,
   lunesDe, nombreDia, normalizar, numeroDia, proximoHabil, rangoSemana, sumarDias,
   textoCierre, yaPaso, diaDeSemana,
 } from "./comun.js";
@@ -119,14 +119,19 @@ function pintarNav() {
 const VISTAS = {
   pedidos: vistaPedidos, menu: vistaMenu, platos: vistaCatalogo, empresas: vistaEmpresas,
   feriados: vistaFeriados, usuarios: vistaUsuarios, empleados: () => vistaEmpresa(yo.empresa_id),
+  reparto: vistaReparto,
 };
+// Vistas que no están en el menú lateral, y la sección que se marca al verlas.
+const VISTAS_INTERNAS_TASTY = { reparto: "pedidos" };
 
 async function mostrarVista() {
   if (!yo) return;
   let [seccion, id] = ruta();
-  if (!secciones().some(([s]) => s === seccion)) seccion = "pedidos";
+  const interna = esTasty() ? VISTAS_INTERNAS_TASTY[seccion] : undefined;
+  if (!interna && !secciones().some(([s]) => s === seccion)) seccion = "pedidos";
+  const marcada = interna ?? seccion;
   $$("#nav a").forEach((a) => {
-    if (a.dataset.seccion === seccion) a.setAttribute("aria-current", "page");
+    if (a.dataset.seccion === marcada) a.setAttribute("aria-current", "page");
     else a.removeAttribute("aria-current");
   });
   const desplazamiento = window.scrollY;
@@ -301,6 +306,9 @@ async function vistaPedidos() {
     <div class="acciones">
       ${esTasty() && confirmados ? '<button class="btn btn-marca btn-chico" id="entregar-todo">Marcar todo entregado</button>' : ""}
       ${esTasty() && entregas.length ? '<button class="btn btn-suave btn-chico" id="cargar-pedido">Cargar un pedido</button>' : ""}
+      ${esTasty() && activos.length ? `<button class="btn btn-suave btn-chico" id="etiquetas">Etiquetas (Word)</button>
+        <a class="btn btn-suave btn-chico" href="#reparto">Hoja de reparto</a>` : ""}
+      <button class="btn btn-suave btn-chico" id="exportar">Exportar Excel</button>
       <p class="estado-cierre">${estadoCierre}</p>
     </div>
     ${pedidos.length ? `<div class="columnas">
@@ -337,6 +345,8 @@ async function vistaPedidos() {
       "Viandas marcadas como entregadas.");
   });
   $("#cargar-pedido")?.addEventListener("click", () => formularioPedido({ fecha, entregas, pedidos }));
+  $("#etiquetas")?.addEventListener("click", () => formularioEtiquetas(fecha, activos.length));
+  $("#exportar").addEventListener("click", () => formularioExportar(fecha));
 
   const porId = Object.fromEntries(pedidos.map((p) => [p.id, p]));
   $$("[data-entregar]").forEach((b) => b.addEventListener("click", () =>
@@ -401,6 +411,102 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
     }), pedido ? "Vianda cambiada." : "Pedido cargado.");
     if (ok) cerrarModal();
   });
+}
+
+// =====================================================================
+// SALIDAS: ETIQUETAS, EXCEL Y HOJA DE REPARTO
+// =====================================================================
+
+async function bajar(url) {
+  try {
+    const nombre = await descargar(url, token);
+    avisar(`Descargaste ${nombre}.`);
+    return true;
+  } catch (e) {
+    if (e.status === 401) cerrarSesion("Tu sesión venció. Volvé a entrar.");
+    else avisar(e.message);
+    return false;
+  }
+}
+
+function formularioEtiquetas(fecha, cantidad) {
+  const empresa = estado.empresaId;
+  const cuerpo = abrirModal(`Etiquetas del ${fechaCorta(fecha)}`, `
+    <form class="form-modal" id="form-etiquetas">
+      <p class="det">${cantidad} ${cantidad === 1 ? "etiqueta" : "etiquetas"}, una por vianda, ordenadas por empresa y nombre.
+        Word A4 en 2 columnas, como las de siempre.</p>
+      <div class="campo"><label for="et-elab">Fecha de elaboración</label>
+        <input id="et-elab" type="date" value="${fecha}" required>
+        <small>Es la que va en "F. Elab." de cada etiqueta.</small></div>
+      <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Descargar etiquetas</button></div>
+    </form>`);
+  $("#form-etiquetas", cuerpo).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = new URLSearchParams({ fecha, elaboracion: $("#et-elab", cuerpo).value || fecha });
+    if (empresa) q.set("empresa_id", empresa);
+    if (await bajar(`/api/salidas/etiquetas?${q}`)) cerrarModal();
+  });
+}
+
+function formularioExportar(fecha) {
+  const lunes = lunesDe(fecha);
+  const cuerpo = abrirModal("Exportar pedidos", `
+    <form class="form-modal" id="form-exportar">
+      <div class="dos">
+        <div class="campo"><label for="ex-desde">Desde</label><input id="ex-desde" type="date" value="${lunes}" required></div>
+        <div class="campo"><label for="ex-hasta">Hasta</label><input id="ex-hasta" type="date" value="${sumarDias(lunes, 4)}" required></div>
+      </div>
+      <div class="campo"><label for="ex-formato">Formato</label>
+        <select id="ex-formato">${opcionesSelect([["xlsx", "Excel (con hoja de consolidado)"], ["csv", "CSV"]], "xlsx")}</select></div>
+      <label class="check"><input type="checkbox" id="ex-cancelados"> Incluir los pedidos cancelados</label>
+      <p class="det">${estado.empresaId ? "Solo los pedidos de la empresa elegida." : "Pedidos de todas las empresas."}</p>
+      <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Descargar</button></div>
+    </form>`);
+  $("#form-exportar", cuerpo).addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = new URLSearchParams({ desde: $("#ex-desde", cuerpo).value, hasta: $("#ex-hasta", cuerpo).value });
+    if (estado.empresaId) q.set("empresa_id", estado.empresaId);
+    if ($("#ex-cancelados", cuerpo).checked) q.set("incluir_cancelados", "true");
+    if (await bajar(`/api/salidas/pedidos.${$("#ex-formato", cuerpo).value}?${q}`)) cerrarModal();
+  });
+}
+
+async function vistaReparto() {
+  estado.fecha ??= proximoHabil(hoyISO());
+  const fecha = estado.fecha;
+  const paradas = (await pedir(`/api/salidas/reparto?fecha=${fecha}`))
+    .filter((p) => !estado.empresaId || String(p.empresa_id) === estado.empresaId);
+  const total = paradas.reduce((n, p) => n + p.viandas.length, 0);
+
+  vista.innerHTML = `
+    <div class="cab-pag">
+      <div><h1>Reparto del ${esc(fechaLarga(fecha))}</h1>
+        <p class="sub">${paradas.length} ${paradas.length === 1 ? "parada" : "paradas"}, ${total} ${total === 1 ? "vianda" : "viandas"}. Cada empresa sale en una hoja aparte.</p></div>
+      <div class="filtros no-imprimir">
+        <a class="btn btn-suave btn-chico" href="#pedidos">Volver a pedidos</a>
+        <button class="btn btn-marca btn-chico" id="imprimir">Imprimir</button>
+      </div>
+    </div>
+    ${paradas.map((p) => `
+      <section class="parada">
+        <div class="parada-cab">
+          <h2>${esc(p.empresa)}</h2>
+          <p>${esc([p.direccion, p.hora_entrega ? `${hora(p.hora_entrega)} h` : ""].filter(Boolean).join(", ") || "Sin dirección cargada")}</p>
+          <p class="parada-total">${p.viandas.length} ${p.viandas.length === 1 ? "vianda" : "viandas"}</p>
+        </div>
+        ${p.viandas.length ? `<div class="columnas">
+          <table class="consolidado">
+            <thead><tr><th>Vianda</th><th class="n">Cant.</th></tr></thead>
+            <tbody>${p.consolidado.map(([v, n]) => `<tr><td>${esc(v)}</td><td class="n">${n}</td></tr>`).join("")}</tbody>
+          </table>
+          <table>
+            <thead><tr><th class="casilla"><span class="solo-lectores">Entregada</span></th><th>Empleado</th><th>Vianda</th></tr></thead>
+            <tbody>${p.viandas.map((v) => `<tr><td class="casilla">${v.estado === "entregado" ? "✓" : "☐"}</td>
+              <td>${esc(v.empleado)}</td><td>${esc(v.vianda)}</td></tr>`).join("")}</tbody>
+          </table>
+        </div>` : '<p class="estado-vacio">Esta empresa no tiene viandas ese día.</p>'}
+      </section>`).join("") || '<p class="estado-vacio">Ese día no hay entregas.</p>'}`;
+  $("#imprimir").addEventListener("click", () => window.print());
 }
 
 // =====================================================================

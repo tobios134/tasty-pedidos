@@ -1,0 +1,262 @@
+"""Salidas para Tasty (RF-17 a RF-20): etiquetas, hoja de reparto y exportación de pedidos."""
+
+import csv
+import io
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date, time
+
+from docx import Document
+from docx.enum.text import WD_BREAK
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
+from docx.shared import Pt, Twips
+from openpyxl import Workbook
+from openpyxl.styles import Font
+from openpyxl.utils import get_column_letter
+from sqlalchemy import select
+from sqlalchemy.orm import Session, joinedload
+
+from app.errores import ReglaNegocio
+from app.models import Empleado, Empresa, EstadoPedido, FechaEntrega, Pedido
+
+MAX_DIAS_EXPORTACION = 366
+
+
+# ---------------------------------------------------------------- consulta común
+
+
+def pedidos_para_salida(
+    db: Session,
+    *,
+    desde: date,
+    hasta: date,
+    empresa_id: int | None = None,
+    incluir_cancelados: bool = False,
+) -> list[Pedido]:
+    """Pedidos del rango ordenados por fecha, empresa y empleado (el orden de armado)."""
+    if hasta < desde:
+        raise ReglaNegocio("La fecha 'hasta' no puede ser anterior a 'desde'")
+    if (hasta - desde).days >= MAX_DIAS_EXPORTACION:
+        raise ReglaNegocio("Elegí un rango de un año como máximo")
+    consulta = (
+        select(Pedido)
+        .join(Pedido.fecha_entrega)
+        .join(FechaEntrega.empresa)
+        .join(Pedido.empleado)
+        .options(
+            joinedload(Pedido.fecha_entrega).joinedload(FechaEntrega.empresa),
+            joinedload(Pedido.empleado),
+            joinedload(Pedido.plato),
+            joinedload(Pedido.guarnicion),
+        )
+        .where(FechaEntrega.fecha.between(desde, hasta))
+        .order_by(FechaEntrega.fecha, Empresa.nombre, Empleado.nombre)
+    )
+    if empresa_id is not None:
+        consulta = consulta.where(FechaEntrega.empresa_id == empresa_id)
+    if not incluir_cancelados:
+        consulta = consulta.where(Pedido.estado != EstadoPedido.CANCELADO)
+    return list(db.scalars(consulta).unique())
+
+
+def texto_vianda(plato: str, guarnicion: str | None) -> str:
+    """'Bife con papas asadas'. Si el plato ya trae su 'con' o un relleno, la guarnición va
+    después de una coma: 'Zapallitos rellenos de carne, con puré de calabaza'."""
+    if not guarnicion:
+        return plato
+    g = guarnicion[0].lower() + guarnicion[1:]
+    nombre = plato.lower()
+    separador = ", con " if (" con " in nombre or "relleno" in nombre) else " con "
+    return f"{plato}{separador}{g}"
+
+
+def _vianda(p: Pedido) -> str:
+    return texto_vianda(p.plato.nombre, p.guarnicion.nombre if p.guarnicion else None)
+
+
+# ---------------------------------------------------------------- etiquetas (Word)
+
+
+def etiquetas_docx(pedidos: list[Pedido], elaboracion: date | None = None) -> bytes:
+    """Una etiqueta por vianda, con el formato del modelo de Tasty: A4, márgenes estrechos,
+    2 columnas, Calibri 16. Cada etiqueta es un solo párrafo que no se parte entre columnas."""
+    doc = Document()
+    seccion = doc.sections[0]
+    seccion.page_width, seccion.page_height = Twips(11906), Twips(16838)
+    for lado in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+        setattr(seccion, lado, Twips(720))
+    seccion.header_distance = seccion.footer_distance = Twips(708)
+    columnas = seccion._sectPr.find(qn("w:cols"))
+    if columnas is None:
+        columnas = OxmlElement("w:cols")
+        seccion._sectPr.append(columnas)
+    columnas.set(qn("w:num"), "2")
+    columnas.set(qn("w:space"), "708")
+
+    estilo = doc.styles["Normal"]
+    estilo.font.name = "Calibri"
+    estilo.font.size = Pt(16)
+    rpr = estilo.element.get_or_add_rPr()
+    fuentes = rpr.find(qn("w:rFonts"))
+    if fuentes is None:
+        fuentes = OxmlElement("w:rFonts")
+        rpr.append(fuentes)
+    for atributo in ("w:ascii", "w:hAnsi", "w:cs", "w:eastAsia"):
+        fuentes.set(qn(atributo), "Calibri")
+    idioma = OxmlElement("w:lang")
+    idioma.set(qn("w:val"), "es-AR")
+    rpr.append(idioma)
+    formato = estilo.paragraph_format
+    formato.space_after = Twips(160)
+    formato.line_spacing = 259 / 240
+    formato.keep_together = True
+    ppr = estilo.element.get_or_add_pPr()
+    ppr.append(OxmlElement("w:contextualSpacing"))
+
+    # El documento nuevo trae un párrafo vacío: se reutiliza para la primera etiqueta.
+    vacio = doc.paragraphs[0] if doc.paragraphs else None
+    for i, p in enumerate(pedidos):
+        fecha = elaboracion or p.fecha_entrega.fecha
+        lineas = [
+            f"{p.empleado.nombre} ({p.fecha_entrega.empresa.nombre})",
+            f"F. Elab.: {fecha:%d/%m/%Y}",
+            _vianda(p),
+        ]
+        parrafo = vacio if (i == 0 and vacio is not None) else doc.add_paragraph()
+        run = parrafo.add_run(lineas[0])
+        for linea in lineas[1:]:
+            run.add_break(WD_BREAK.LINE)
+            run = parrafo.add_run(linea)
+
+    salida = io.BytesIO()
+    doc.save(salida)
+    return salida.getvalue()
+
+
+# ---------------------------------------------------------------- exportación (Excel y CSV)
+
+COLUMNAS = ["Fecha", "Empresa", "Empleado", "Plato", "Guarnición", "Estado", "Cargado por"]
+
+
+def _fila(p: Pedido) -> list:
+    return [
+        p.fecha_entrega.fecha,
+        p.fecha_entrega.empresa.nombre,
+        p.empleado.nombre,
+        p.plato.nombre,
+        p.guarnicion.nombre if p.guarnicion else "Sin guarnición",
+        p.estado.value.capitalize(),
+        "Tasty" if p.creado_por == "tasty" else "Empleado",
+    ]
+
+
+def _ajustar_columnas(hoja) -> None:
+    for i, columna in enumerate(hoja.iter_cols(), start=1):
+        largo = max(len(str(c.value)) if c.value is not None else 0 for c in columna)
+        hoja.column_dimensions[get_column_letter(i)].width = min(max(largo + 2, 10), 60)
+
+
+def pedidos_xlsx(pedidos: list[Pedido]) -> bytes:
+    """Hoja 'Pedidos' (una fila por vianda) y hoja 'Consolidado' (cantidades por día)."""
+    libro = Workbook()
+    hoja = libro.active
+    hoja.title = "Pedidos"
+    hoja.append(COLUMNAS)
+    for p in pedidos:
+        hoja.append(_fila(p))
+    for celda in hoja["A"][1:]:
+        celda.number_format = "DD/MM/YYYY"
+    hoja.freeze_panes = "A2"
+    hoja.auto_filter.ref = hoja.dimensions
+
+    resumen = libro.create_sheet("Consolidado")
+    resumen.append(["Fecha", "Plato", "Guarnición", "Cantidad"])
+    activos = [p for p in pedidos if p.estado is not EstadoPedido.CANCELADO]
+    conteo = Counter(
+        (
+            p.fecha_entrega.fecha,
+            p.plato.nombre,
+            p.guarnicion.nombre if p.guarnicion else "Sin guarnición",
+        )
+        for p in activos
+    )
+    for (fecha, plato, guarnicion), cantidad in sorted(
+        conteo.items(), key=lambda x: (x[0][0], -x[1], x[0][1], x[0][2])
+    ):
+        resumen.append([fecha, plato, guarnicion, cantidad])
+    for celda in resumen["A"][1:]:
+        celda.number_format = "DD/MM/YYYY"
+    resumen.freeze_panes = "A2"
+
+    for h in (hoja, resumen):
+        for celda in h[1]:
+            celda.font = Font(bold=True)
+        _ajustar_columnas(h)
+
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def pedidos_csv(pedidos: list[Pedido]) -> bytes:
+    """CSV con ';' y BOM UTF-8, para que Excel en español lo abra bien con doble clic."""
+    texto = io.StringIO()
+    escritor = csv.writer(texto, delimiter=";", lineterminator="\r\n")
+    escritor.writerow(COLUMNAS)
+    for p in pedidos:
+        fila = _fila(p)
+        fila[0] = f"{fila[0]:%d/%m/%Y}"
+        escritor.writerow(fila)
+    return ("﻿" + texto.getvalue()).encode("utf-8")
+
+
+# ---------------------------------------------------------------- hoja de reparto
+
+
+@dataclass
+class Vianda:
+    empleado: str
+    vianda: str
+    estado: EstadoPedido
+
+
+@dataclass
+class ParadaReparto:
+    empresa_id: int
+    empresa: str
+    direccion: str | None
+    hora_entrega: time | None
+    viandas: list[Vianda] = field(default_factory=list)
+    consolidado: list[tuple[str, int]] = field(default_factory=list)
+
+
+def reparto(db: Session, fecha: date) -> list[ParadaReparto]:
+    """Una parada por empresa con entrega ese día, ordenadas por horario y nombre."""
+    entregas = db.scalars(
+        select(FechaEntrega)
+        .join(FechaEntrega.empresa)
+        .options(joinedload(FechaEntrega.empresa))
+        .where(FechaEntrega.fecha == fecha)
+        .order_by(Empresa.nombre)
+    ).all()
+    pedidos = pedidos_para_salida(db, desde=fecha, hasta=fecha)
+    paradas = []
+    for fe in entregas:
+        suyos = [p for p in pedidos if p.fecha_entrega_id == fe.id]
+        textos = [_vianda(p) for p in suyos]
+        paradas.append(
+            ParadaReparto(
+                empresa_id=fe.empresa_id,
+                empresa=fe.empresa.nombre,
+                direccion=fe.empresa.direccion,
+                hora_entrega=fe.hora_entrega,
+                viandas=[
+                    Vianda(p.empleado.nombre, t, p.estado)
+                    for p, t in zip(suyos, textos, strict=True)
+                ],
+                consolidado=sorted(Counter(textos).items(), key=lambda x: (-x[1], x[0])),
+            )
+        )
+    paradas.sort(key=lambda x: (x.hora_entrega or time.max, x.empresa))
+    return paradas

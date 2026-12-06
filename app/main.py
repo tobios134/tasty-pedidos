@@ -19,6 +19,7 @@ from app.routers import (
     mi,
     paginas,
     pedidos,
+    salidas,
     usuarios,
 )
 
@@ -29,9 +30,21 @@ validar_configuracion(settings)
 docs = (
     {} if not settings.es_produccion else {"docs_url": None, "redoc_url": None, "openapi_url": None}
 )
-app = FastAPI(title="Tasty Lunch · Pedidos", version="0.4.0", **docs)
+app = FastAPI(title="Tasty Lunch · Pedidos", version="0.5.0", **docs)
 
-for modulo in (auth, usuarios, empresas, catalogo, menu, fechas, pedidos, acceso, mi, paginas):
+for modulo in (
+    auth,
+    usuarios,
+    empresas,
+    catalogo,
+    menu,
+    fechas,
+    pedidos,
+    salidas,
+    acceso,
+    mi,
+    paginas,
+):
     app.include_router(modulo.router)
 
 app.mount(

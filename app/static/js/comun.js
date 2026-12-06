@@ -140,6 +140,32 @@ export async function api(url, { metodo = "GET", cuerpo, token } = {}) {
   return datos;
 }
 
+/** Descarga un archivo de la API (con la sesión) y lo guarda con el nombre que manda el servidor. */
+export async function descargar(url, token) {
+  let r;
+  try {
+    r = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  } catch {
+    const e = new Error("No hay conexión. Revisá internet y probá de nuevo.");
+    e.status = 0;
+    throw e;
+  }
+  if (!r.ok) {
+    const e = new Error(mensajeDeError(await r.json().catch(() => null), r.status));
+    e.status = r.status;
+    throw e;
+  }
+  const nombre = /filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") ?? "")?.[1] ?? "descarga";
+  const enlace = document.createElement("a");
+  enlace.href = URL.createObjectURL(await r.blob());
+  enlace.download = nombre;
+  document.body.append(enlace);
+  enlace.click();
+  enlace.remove();
+  setTimeout(() => URL.revokeObjectURL(enlace.href), 10000);
+  return nombre;
+}
+
 // ---------------------------------------------------------------- avisos
 
 let temporizador;

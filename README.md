@@ -4,7 +4,15 @@
 
 Portal para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda de lunes a viernes, y para que el equipo de Tasty consulte, consolide y exporte los pedidos. Los requerimientos están en [docs/requerimientos.md](docs/requerimientos.md).
 
-**Estado:** Etapas 1 (base), 2 (núcleo), 3 (acceso) y 4 (frontend) completas. Faltan las salidas para cocina y reparto (Etapa 5) y el despliegue (Etapa 6).
+**Estado:** Etapas 1 a 5 completas (base, núcleo, acceso, frontend y salidas). Falta el despliegue con backups (Etapa 6).
+
+## Salidas para cocina y reparto
+
+Desde **Pedidos** en el panel:
+- **Para cocina:** el consolidado del día por plato y guarnición, en pantalla.
+- **Etiquetas (Word):** una por vianda, con nombre, empresa, "F. Elab." y el plato con su guarnición. A4, 2 columnas, Calibri 16, como el modelo que ya usa Tasty. Se elige la fecha de elaboración.
+- **Hoja de reparto:** una hoja por empresa con dirección, horario, cantidades y la lista de viandas con casilla para tildar. Se imprime desde el navegador.
+- **Exportar Excel:** pedidos de un rango (con hoja "Consolidado") o CSV con `;` para Excel en español. El admin de empresa exporta solo los de su empresa.
 
 ## Páginas
 
@@ -50,6 +58,8 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 | Tasty: menú | `GET /api/menu/semanas/{fecha}`, `PUT /api/menu/semanas/{fecha}/fijos`, `PUT /api/menu/dias/{fecha}/especiales`, `GET /api/menu/dias/{fecha}` |
 | Tasty: entregas | `POST/GET /api/empresas/{id}/fechas`, `GET/PATCH/DELETE /api/fechas/{id}`, `POST /api/fechas/{id}/entregar` |
 | Tasty: pedidos | `PUT /api/fechas/{id}/pedidos/{empleado_id}`, `POST /api/pedidos/{id}/cancelar`, `POST /api/pedidos/{id}/entregar` |
+| Tasty: salidas | `GET /api/salidas/etiquetas?fecha=&empresa_id=&elaboracion=`, `GET /api/salidas/reparto?fecha=` |
+| Tasty y admin (su empresa) | `GET /api/salidas/pedidos.xlsx?desde=&hasta=&empresa_id=&incluir_cancelados=`, `GET /api/salidas/pedidos.csv?...` |
 | Público (links) | `GET/POST /api/invitacion/{token}`, `POST /api/acceso/{token}` |
 | Empleado (cookie o header `X-Empleado-Token`) | `GET /api/mi/semana?dia=`, `PUT /api/mi/pedidos/{fecha_id}`, `DELETE /api/mi/pedidos/{fecha_id}`, `POST /api/mi/salir` |
 
