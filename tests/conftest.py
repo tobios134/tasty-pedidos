@@ -9,10 +9,14 @@ from sqlalchemy.pool import StaticPool
 from app.db import get_db
 from app.deps import get_ahora
 from app.main import app
-from app.models import Base
+from app.models import Base, Rol, UsuarioInterno
+from app.seguridad import crear_token, hashear_password
 
 # Jueves 10/12/2026, 09:00 en Argentina. La "semana próxima" va del lunes 14 al viernes 18.
 AHORA_INICIAL = datetime(2026, 12, 10, 12, 0)
+
+PASSWORD_PRUEBA = "clave-de-prueba"
+HASH_PRUEBA = hashear_password(PASSWORD_PRUEBA)  # una vez: Argon2 es lento a propósito
 
 
 @pytest.fixture
@@ -47,7 +51,18 @@ def reloj() -> Reloj:
 
 
 @pytest.fixture
-def client(engine, reloj):
+def usuario_tasty(engine) -> UsuarioInterno:
+    with Session(engine) as s:
+        usuario = UsuarioInterno(usuario="rocio", password_hash=HASH_PRUEBA, rol=Rol.TASTY)
+        s.add(usuario)
+        s.commit()
+        s.refresh(usuario)
+        return usuario
+
+
+@pytest.fixture
+def client(engine, reloj, usuario_tasty):
+    """Cliente con sesión iniciada como usuario de Tasty."""
     factory = sessionmaker(bind=engine, expire_on_commit=False)
 
     def _get_db():
@@ -57,8 +72,36 @@ def client(engine, reloj):
     app.dependency_overrides[get_db] = _get_db
     app.dependency_overrides[get_ahora] = lambda: reloj.ahora
     with TestClient(app) as c:
+        c.headers["Authorization"] = f"Bearer {crear_token(usuario_tasty)}"
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def anonimo(client):
+    """Cliente sin sesión ni cookies (un navegador cualquiera)."""
+    with TestClient(app) as c:
+        yield c
+
+
+def login(cliente, usuario: str, password: str = PASSWORD_PRUEBA):
+    return cliente.post("/api/auth/login", json={"usuario": usuario, "password": password})
+
+
+def crear_admin(client, empresa_id: int, usuario: str = "admin_acme") -> dict:
+    """Crea un admin de empresa y devuelve el header de su sesión."""
+    r = client.post(
+        "/api/usuarios",
+        json={
+            "usuario": usuario,
+            "password": PASSWORD_PRUEBA,
+            "rol": "admin_empresa",
+            "empresa_id": empresa_id,
+        },
+    )
+    assert r.status_code == 201, r.text
+    sesion = login(client, usuario).json()
+    return {"Authorization": f"Bearer {sesion['access_token']}"}
 
 
 class Base_:

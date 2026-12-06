@@ -2,15 +2,15 @@
 
 from datetime import date
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
-from app.deps import DB, Ahora
+from app.deps import DB, Ahora, solo_tasty
 from app.models import Empresa, FechaEntrega
 from app.schemas import EntregadosOut, FechaActualizar, FechaCrear, FechaOut
 from app.servicios import actualizar_fecha, crear_fecha, entregar_fecha, obtener
 
-router = APIRouter(prefix="/api", tags=["fechas de entrega"])
+router = APIRouter(prefix="/api", tags=["fechas de entrega"], dependencies=[Depends(solo_tasty)])
 
 
 @router.post("/empresas/{empresa_id}/fechas", status_code=201, response_model=FechaOut)

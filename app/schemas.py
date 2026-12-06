@@ -6,7 +6,8 @@ from zoneinfo import ZoneInfo
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
 from app.config import get_settings
-from app.models import EstadoPedido, Pedido
+from app.models import EstadoPedido, Pedido, Rol
+from app.seguridad import LARGO_MINIMO_PASSWORD
 
 
 class _Salida(BaseModel):
@@ -216,3 +217,68 @@ class SemanaOut(BaseModel):
 
 class EntregadosOut(BaseModel):
     entregados: int
+
+
+# ---------------------------------------------------------------- autenticación y usuarios
+
+Password = Field(min_length=LARGO_MINIMO_PASSWORD, max_length=128)
+
+
+class LoginIn(BaseModel):
+    usuario: str
+    password: str
+
+
+class SesionOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    usuario: str
+    rol: Rol
+    empresa_id: int | None
+
+
+class CambioPassword(BaseModel):
+    actual: str
+    nueva: str = Password
+
+
+class UsuarioCrear(BaseModel):
+    usuario: str = Field(min_length=3, max_length=60)
+    password: str = Password
+    rol: Rol
+    empresa_id: int | None = None
+
+
+class UsuarioActualizar(BaseModel):
+    activo: bool | None = None
+    password: str | None = Field(
+        default=None,
+        min_length=LARGO_MINIMO_PASSWORD,
+        max_length=128,
+        description="Restablece la contraseña.",
+    )
+
+
+class UsuarioOut(_Salida):
+    id: int
+    usuario: str
+    rol: Rol
+    empresa_id: int | None
+    activo: bool
+
+
+# ---------------------------------------------------------------- acceso de empleados
+
+
+class InvitacionOut(BaseModel):
+    empresa: str
+
+
+class RegistroIn(BaseModel):
+    nombre: str = Field(min_length=2, max_length=120)
+
+
+class AccesoOut(BaseModel):
+    empleado: str
+    empresa: str
+    token_acceso: str = Field(description="Sirve para armar el link personal del empleado.")

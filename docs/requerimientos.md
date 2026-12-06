@@ -118,6 +118,14 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - **Q-3.** Hosting definitivo: Render o Fly.io, según precio y límites vigentes del disco persistente.
 - **Q-4.** Backups: frecuencia resuelta (diaria). Falta elegir destino (Cloudflare R2 o Backblaze B2, ambos con plan gratuito de 10 GB).
 
+## 10b. Decisiones de la Etapa 3 (acceso)
+
+- El empleado se registra con el link de la empresa escribiendo su nombre. Si ya hay un empleado **activo** con el mismo nombre (sin distinguir mayúsculas), se rechaza y se le indica pedir su link personal: así nadie se registra "encima" de un compañero.
+- El navegador recuerda al empleado con una cookie `HttpOnly` y `SameSite=Lax` (y `Secure` en producción) durante 365 días.
+- Tasty y los admins de empresa usan JWT con vencimiento de 12 h. Las contraseñas se guardan con Argon2.
+- El primer usuario de Tasty se crea por consola (`python -m app.cli crear-usuario-tasty`).
+- Pendiente para más adelante: limitar intentos de login (hoy Argon2 ya hace costoso el ataque por fuerza bruta, pero no hay bloqueo).
+
 ## 11. Etapas propuestas
 
 1. **Base:** proyecto, estructura, modelos, migraciones, CI con tests, Docker.

@@ -101,6 +101,8 @@ class UsuarioInterno(Base):
     empresa_id: Mapped[int | None] = mapped_column(ForeignKey("empresa.id"))
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
 
+    empresa: Mapped[Empresa | None] = relationship()
+
 
 class Empleado(Base):
     __tablename__ = "empleado"

@@ -2,10 +2,10 @@
 
 from datetime import date
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import select
 
-from app.deps import DB, Ahora
+from app.deps import DB, Ahora, solo_tasty
 from app.models import Feriado, Guarnicion, Plato
 from app.schemas import (
     FeriadoIn,
@@ -19,7 +19,7 @@ from app.schemas import (
 )
 from app.servicios import agregar_feriado, confirmar, obtener, quitar_feriado
 
-router = APIRouter(prefix="/api", tags=["catálogo"])
+router = APIRouter(prefix="/api", tags=["catálogo"], dependencies=[Depends(solo_tasty)])
 
 
 def _validar_guarnicion_default(db, guarnicion_id: int | None) -> None:
