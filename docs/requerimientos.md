@@ -28,7 +28,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RF-03. El empleado entra por el link, escribe su nombre la primera vez y el sistema lo recuerda en ese navegador.
 - RF-04. Si el empleado cambia de dispositivo o pierde el acceso, el admin de empresa o Tasty le restablece el acceso (regenera su vínculo).
 - RF-05. Tasty y los admins de empresa se autentican con usuario y contraseña (JWT). Tasty crea los admins y puede restablecer contraseñas a mano.
-- RF-06. El admin de empresa y Tasty pueden dar de baja empleados.
+- RF-06. El admin de empresa y Tasty pueden agregar empleados (cada uno recibe su link personal) y darlos de baja.
 
 **Menú y fechas de entrega**
 - RF-07. Tasty mantiene desde el panel un catálogo de platos (nombre, descripción corta, tipo, proteína, guarnición por defecto, disponible o pausado) y de guarniciones (activas o pausadas).

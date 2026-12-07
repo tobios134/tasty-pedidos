@@ -78,14 +78,10 @@ def regenerar_token_empresa(empresa_id: int, db: DB, usuario: UsuarioActual):
 # ---------------------------------------------------------------- empleados
 
 
-@router.post(
-    "/empresas/{empresa_id}/empleados",
-    status_code=201,
-    response_model=EmpleadoOut,
-    dependencies=SoloTasty,
-)
-def crear_empleado(empresa_id: int, datos: EmpleadoCrear, db: DB):
-    obtener(db, Empresa, empresa_id, "La empresa")
+@router.post("/empresas/{empresa_id}/empleados", status_code=201, response_model=EmpleadoOut)
+def crear_empleado(empresa_id: int, datos: EmpleadoCrear, db: DB, usuario: UsuarioActual):
+    """Tasty o el admin de la empresa agregan un empleado y le pasan su link personal."""
+    _empresa(db, empresa_id, usuario)
     empleado = Empleado(empresa_id=empresa_id, nombre=datos.nombre, token_acceso=nuevo_token())
     db.add(empleado)
     db.commit()

@@ -913,11 +913,12 @@ async function vistaEmpresa(id) {
             <button class="link" data-alta="${x.id}">Reactivar</button>`}</div></td></tr>`).join("")
           || '<tr><td colspan="3" class="det">Todavía no se registró nadie. Pasales el link de arriba.</td></tr>'}</tbody>
       </table>
-      ${esTasty() ? `<form class="form-linea" id="form-empleado">
+      <form class="form-linea" id="form-empleado">
         <label class="solo-lectores" for="nuevo-empleado">Nombre del empleado</label>
         <input id="nuevo-empleado" placeholder="Nombre y apellido" maxlength="120" required>
         <button class="btn btn-suave btn-chico" type="submit">Agregar empleado</button>
-      </form>` : ""}
+      </form>
+      <p class="det">Al agregar a alguien se copia su link personal, listo para mandárselo solo a esa persona.</p>
     </section>`;
 
   const porId = Object.fromEntries(empleados.map((x) => [x.id, x]));
@@ -948,6 +949,18 @@ async function vistaEmpresa(id) {
     hacer(() => pedir(`/api/empleados/${x.id}`, { metodo: "PATCH", cuerpo: { activo: true } }), `${x.nombre} está activo de nuevo.`);
   }));
 
+  $("#form-empleado").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const nombre = $("#nuevo-empleado").value.trim();
+    if (!nombre) return;
+    hacer(async () => {
+      const nuevo = await pedir(`/api/empresas/${id}/empleados`, { metodo: "POST", cuerpo: { nombre } });
+      // La copia va aparte: si el navegador no deja copiar, la persona igual queda agregada.
+      copiar(linkPersonal(nuevo), `Agregaste a ${nombre} y copiamos su link personal.`)
+        .catch(() => avisar(`Agregaste a ${nombre}. Copiá su link personal desde la lista.`));
+    });
+  });
+
   if (!esTasty()) return;
   const ficha = $("#ficha-empresa");
   $("#editar-empresa").addEventListener("click", () => { ficha.hidden = false; $("#e-nombre").focus(); });
@@ -956,12 +969,6 @@ async function vistaEmpresa(id) {
     e.preventDefault();
     hacer(() => pedir(`/api/empresas/${id}`, { metodo: "PATCH", cuerpo: { ...datosEmpresa(), activa: $("#e-activa").checked } }),
       "Datos de la empresa guardados.");
-  });
-  $("#form-empleado").addEventListener("submit", (e) => {
-    e.preventDefault();
-    const nombre = $("#nuevo-empleado").value.trim();
-    if (!nombre) return;
-    hacer(() => pedir(`/api/empresas/${id}/empleados`, { metodo: "POST", cuerpo: { nombre } }), `Agregaste a ${nombre}.`);
   });
 }
 

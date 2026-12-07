@@ -149,6 +149,12 @@ def test_admin_de_empresa_gestiona_su_empresa(client, base):
     r = client.post(f"/api/empleados/{base.ana['id']}/regenerar-token", headers=cabecera)
     assert r.json()["token_acceso"] != base.ana["token_acceso"]
 
+    r = client.post(
+        f"/api/empresas/{empresa_id}/empleados", json={"nombre": "Carla"}, headers=cabecera
+    )
+    assert r.status_code == 201
+    assert r.json()["empresa_id"] == empresa_id and r.json()["token_acceso"]
+
 
 def test_admin_ve_solo_los_pedidos_de_su_empresa(client, base):
     cabecera = crear_admin(client, base.empresa["id"])
@@ -172,6 +178,8 @@ def test_admin_no_toca_otra_empresa(client, base):
     assert r.status_code == 403
     r = client.post(f"/api/empleados/{base.zoe['id']}/regenerar-token", headers=cabecera)
     assert r.status_code == 403
+    r = client.post(f"/api/empresas/{otra}/empleados", json={"nombre": "X"}, headers=cabecera)
+    assert r.status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -180,7 +188,6 @@ def test_admin_no_toca_otra_empresa(client, base):
         ("get", "/api/empresas", None),
         ("post", "/api/empresas", {"nombre": "Nueva"}),
         ("patch", "/api/empresas/1", {"activa": False}),
-        ("post", "/api/empresas/1/empleados", {"nombre": "X"}),
         ("post", "/api/platos", {"nombre": "Bife"}),
         ("get", "/api/guarniciones", None),
         ("post", "/api/feriados", {"fecha": "2026-12-25"}),
