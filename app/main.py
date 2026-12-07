@@ -104,6 +104,10 @@ async def cabeceras_de_seguridad(request: Request, call_next):
     respuesta.headers["X-Frame-Options"] = "DENY"
     if not request.url.path.startswith(("/docs", "/redoc")):
         respuesta.headers["Content-Security-Policy"] = CSP
+    # JS y CSS: el navegador puede guardarlos, pero pregunta siempre si cambiaron (responde 304
+    # si no). Así una versión nueva llega a todos con solo recargar, sin vaciar la caché.
+    if request.url.path.startswith("/static/"):
+        respuesta.headers["Cache-Control"] = "no-cache"
     return respuesta
 
 

@@ -54,6 +54,16 @@ def test_cabeceras_de_seguridad(anonimo):
     assert anonimo.get("/health").headers["referrer-policy"] == "no-referrer"
 
 
+def test_js_y_css_se_revalidan_para_que_llegue_la_version_nueva(anonimo):
+    for archivo in ("/static/js/panel.js", "/static/css/tasty.css"):
+        r = anonimo.get(archivo)
+        assert r.status_code == 200
+        assert r.headers["cache-control"] == "no-cache"
+        # Si no cambió, el navegador recibe un 304 sin volver a bajar el archivo.
+        r2 = anonimo.get(archivo, headers={"If-None-Match": r.headers["etag"]})
+        assert r2.status_code == 304
+
+
 def test_docs_sin_csp_para_que_cargue_swagger(anonimo):
     r = anonimo.get("/docs")
     assert r.status_code == 200
