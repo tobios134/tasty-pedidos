@@ -10,6 +10,11 @@ Backups (usan R2 si están las variables TASTY_R2_*, si no la carpeta TASTY_BACK
     python -m app.cli backup                 # hace y sube una copia ahora
     python -m app.cli listar-backups         # copias disponibles, de la más nueva a la más vieja
     python -m app.cli restaurar-backup tasty-20261206-030000.db.gz
+
+Recalcular el cierre de las fechas futuras con la regla vigente (corre en cada arranque,
+así un cambio de TASTY_CIERRE_HORA o TASTY_CIERRE_DIAS_ANTES alcanza a lo ya cargado):
+
+    python -m app.cli recalcular-cierres
 """
 
 import argparse
@@ -25,6 +30,7 @@ from app.config import Settings, get_settings
 from app.db import SessionLocal
 from app.models import Rol, UsuarioInterno
 from app.seguridad import LARGO_MINIMO_PASSWORD, hashear_password
+from app.servicios import recalcular_cierres
 
 
 def _pedir_password() -> str:
@@ -90,6 +96,9 @@ def main(
     restaurar = comandos.add_parser("restaurar-backup", help="Reemplaza la base por una copia")
     restaurar.add_argument("nombre", help="Nombre de la copia, como lo muestra listar-backups")
     restaurar.add_argument("--si", action="store_true", help="No pedir confirmación")
+    comandos.add_parser(
+        "recalcular-cierres", help="Recalcula el cierre de las fechas futuras con la regla vigente"
+    )
     args = parser.parse_args(argv)
 
     if args.comando == "crear-usuario-tasty":
@@ -97,6 +106,11 @@ def main(
         with session_factory() as db:
             crear_usuario_tasty(db, args.usuario, password)
         print(f"Usuario '{args.usuario}' creado.")
+    elif args.comando == "recalcular-cierres":
+        with session_factory() as db:
+            cambiadas = recalcular_cierres(db, backups.ahora_utc())
+            db.commit()
+        print(f"Cierres recalculados: {cambiadas} fecha(s) cambiaron.")
     else:
         settings = get_settings()
         _backups(args, settings, almacen or backups.almacen_desde_settings(settings))

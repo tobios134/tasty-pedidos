@@ -139,7 +139,7 @@ def test_panel_muestra_entregas_y_pedidos(client, base):
     entregas = client.get(f"{SEMANA}/2026-12-14").json()["dias"][2]["entregas"]
     assert [(e["empresa"], e["pedidos"]) for e in entregas] == [("ACME", 2), ("Globex", 0)]
     assert entregas[0]["fecha_entrega_id"] == fe["id"]
-    assert entregas[0]["cierre_at"] == "2026-12-14T17:00:00-03:00"
+    assert entregas[0]["cierre_at"] == "2026-12-15T17:00:00-03:00"
 
 
 def test_el_empleado_ve_el_menu_de_cada_dia_con_entrega(client, base):

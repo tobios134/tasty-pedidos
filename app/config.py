@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # Regla de cierre (RN-01): hora y días de anticipación respecto de la entrega.
     cierre_hora: time = time(17, 0)
-    cierre_dias_antes: int = 2
+    cierre_dias_antes: int = 1
 
     # Sesión de Tasty y admins de empresa (JWT).
     sesion_horas: int = 12

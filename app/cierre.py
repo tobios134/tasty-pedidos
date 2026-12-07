@@ -13,7 +13,7 @@ def calcular_cierre(
     fecha_entrega: date,
     feriados: Collection[date] = (),
     hora: time = time(17, 0),
-    dias_antes: int = 2,
+    dias_antes: int = 1,
     tz: str = "America/Argentina/Buenos_Aires",
 ) -> datetime:
     """Momento en que se cierran los pedidos de una fecha de entrega (con zona horaria).

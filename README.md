@@ -69,7 +69,7 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 | Empleado (cookie o header `X-Empleado-Token`) | `GET /api/mi/semana?dia=`, `PUT /api/mi/pedidos/{fecha_id}`, `DELETE /api/mi/pedidos/{fecha_id}`, `POST /api/mi/salir` |
 
 Reglas principales:
-- **Cierre:** 17:00 dos días antes de la entrega; si cae en fin de semana o feriado, pasa al día hábil anterior. Tasty puede fijarlo a mano por fecha.
+- **Cierre:** 17:00 del día anterior a la entrega; si cae en fin de semana o feriado, pasa al día hábil anterior. Tasty puede fijarlo a mano por fecha. Al arrancar, la app recalcula el cierre de las fechas futuras con la regla vigente (`python -m app.cli recalcular-cierres`).
 - **Guarnición por defecto:** si el pedido no indica guarnición se usa la del plato; `"guarnicion_id": null` pide sin guarnición.
 - **Errores:** `401` (sin sesión), `403` (sin permiso), `404` (no existe), `409` (conflicto con el estado actual), `422` (regla de negocio), con el motivo en `detail`.
 - **Menú:** no se puede sacar del menú un plato que ya tiene pedidos activos ese día, ni quitar una entrega con pedidos.

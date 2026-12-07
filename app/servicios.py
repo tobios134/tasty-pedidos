@@ -99,16 +99,23 @@ def cierre_manual_a_utc(momento: datetime) -> datetime:
     return a_utc_naive(momento)
 
 
-def recalcular_cierres(db: Session, ahora: datetime) -> None:
-    """Recalcula el cierre de las fechas futuras que siguen la regla (RN-01 / RN-09)."""
+def recalcular_cierres(db: Session, ahora: datetime) -> int:
+    """Recalcula el cierre de las fechas futuras que siguen la regla (RN-01 / RN-09).
+
+    Devuelve cuántas fechas cambiaron de cierre."""
     fer = feriados(db)
     fechas = db.scalars(
         select(FechaEntrega).where(
             FechaEntrega.fecha >= hoy_local(ahora), FechaEntrega.cierre_manual.is_(False)
         )
     )
+    cambiadas = 0
     for fe in fechas:
-        fe.cierre_at = cierre_por_regla(fe.fecha, fer)
+        nuevo = cierre_por_regla(fe.fecha, fer)
+        if fe.cierre_at != nuevo:
+            fe.cierre_at = nuevo
+            cambiadas += 1
+    return cambiadas
 
 
 def agregar_feriado(db: Session, fecha: date, descripcion: str | None, ahora: datetime) -> Feriado:

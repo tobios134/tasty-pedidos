@@ -4,7 +4,7 @@ from datetime import datetime
 
 from tests.conftest import token
 
-DESPUES_DEL_CIERRE_DEL_MIERCOLES = datetime(2026, 12, 14, 20, 0)  # lunes 17:00 ART
+DESPUES_DEL_CIERRE_DEL_MIERCOLES = datetime(2026, 12, 15, 20, 0)  # martes 17:00 ART
 
 
 def pedir(client, empleado, fecha_id, **cuerpo):
@@ -152,7 +152,7 @@ def test_despues_del_cierre_el_empleado_no_puede_pedir_ni_cancelar(client, base,
 
 def test_un_minuto_antes_del_cierre_todavia_se_puede(client, base, reloj):
     fe = base.abrir("2026-12-16")
-    reloj.ahora = datetime(2026, 12, 14, 19, 59)
+    reloj.ahora = datetime(2026, 12, 15, 19, 59)
     assert pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"]).status_code == 201
 
 

@@ -2,6 +2,10 @@
 
 from datetime import datetime
 
+from sqlalchemy.orm import Session, sessionmaker
+
+from app import backups, cli
+from app.models import FechaEntrega
 from tests.conftest import token
 
 # ---------------------------------------------------------------- empresas y empleados
@@ -98,7 +102,7 @@ def test_plato_y_guarnicion_duplicados(client, base):
 
 def test_abrir_fecha_calcula_cierre(client, base):
     fe = base.abrir("2026-12-16")  # miércoles
-    assert fe["cierre_at"] == "2026-12-14T17:00:00-03:00"  # lunes 17 h
+    assert fe["cierre_at"] == "2026-12-15T17:00:00-03:00"  # martes 17 h
     assert fe["cierre_manual"] is False
     assert fe["hora_entrega"] == "12:30:00"  # heredada de la empresa
 
@@ -147,7 +151,7 @@ def test_cierre_manual_y_volver_a_la_regla(client, base):
     assert fe["cierre_at"] == "2026-12-15T10:00:00-03:00"
     assert fe["cierre_manual"] is True
     r = client.patch(f"/api/fechas/{fe['id']}", json={"cierre_manual": None})
-    assert r.json()["cierre_at"] == "2026-12-14T17:00:00-03:00"
+    assert r.json()["cierre_at"] == "2026-12-15T17:00:00-03:00"
     assert r.json()["cierre_manual"] is False
 
 
@@ -168,16 +172,31 @@ def test_cambiar_horario_de_entrega(client, base):
 # ---------------------------------------------------------------- feriados
 
 
+def test_cli_recalcula_cierres_de_fechas_ya_cargadas(client, base, engine, monkeypatch, capsys):
+    """Si cambia la regla de cierre, el arranque alinea las fechas ya abiertas."""
+    fe = base.abrir("2026-12-16")
+    manual = base.abrir("2026-12-17", cierre_manual="2026-12-16T09:00:00")
+    with Session(engine) as db:  # como si se hubiera abierto con la regla vieja (lunes 17 h)
+        db.get(FechaEntrega, fe["id"]).cierre_at = datetime(2026, 12, 14, 20, 0)
+        db.commit()
+    monkeypatch.setattr(backups, "ahora_utc", lambda: datetime(2026, 12, 10, 12, 0))
+
+    assert cli.main(["recalcular-cierres"], session_factory=sessionmaker(bind=engine)) == 0
+    assert "1 fecha(s)" in capsys.readouterr().out
+    assert client.get(f"/api/fechas/{fe['id']}").json()["cierre_at"] == "2026-12-15T17:00:00-03:00"
+    assert client.get(f"/api/fechas/{manual['id']}").json()["cierre_at"].startswith("2026-12-16T09")
+
+
 def test_feriado_nuevo_recalcula_cierres(client, base):
-    fe = base.abrir("2026-12-16")  # cierra el lunes 14
-    manual = base.abrir("2026-12-17", cierre_manual="2026-12-15T09:00:00")
-    client.post("/api/feriados", json={"fecha": "2026-12-14"})
-    assert client.get(f"/api/fechas/{fe['id']}").json()["cierre_at"] == "2026-12-11T17:00:00-03:00"
-    # El cierre manual no se toca.
-    assert client.get(f"/api/fechas/{manual['id']}").json()["cierre_at"].startswith("2026-12-15T09")
-    # Al quitar el feriado vuelve al lunes.
-    assert client.delete("/api/feriados/2026-12-14").status_code == 204
+    fe = base.abrir("2026-12-16")  # cierra el martes 15
+    manual = base.abrir("2026-12-17", cierre_manual="2026-12-16T09:00:00")
+    client.post("/api/feriados", json={"fecha": "2026-12-15"})
     assert client.get(f"/api/fechas/{fe['id']}").json()["cierre_at"] == "2026-12-14T17:00:00-03:00"
+    # El cierre manual no se toca.
+    assert client.get(f"/api/fechas/{manual['id']}").json()["cierre_at"].startswith("2026-12-16T09")
+    # Al quitar el feriado vuelve al martes.
+    assert client.delete("/api/feriados/2026-12-15").status_code == 204
+    assert client.get(f"/api/fechas/{fe['id']}").json()["cierre_at"] == "2026-12-15T17:00:00-03:00"
 
 
 def test_no_se_marca_feriado_un_dia_con_entregas(client, base):

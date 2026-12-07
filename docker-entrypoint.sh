@@ -10,4 +10,6 @@ if [ "$(id -u)" = "0" ]; then
 fi
 
 alembic upgrade head
+# Mantiene los cierres de las fechas ya cargadas al día con la regla configurada.
+python -m app.cli recalcular-cierres
 exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips '*'
