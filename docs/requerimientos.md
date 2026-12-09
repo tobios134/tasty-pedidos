@@ -42,6 +42,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RF-11b. Cada plato puede tener una **guarnición por defecto**, que se propone al pedirlo y siempre se ofrece en el menú del día. El empleado puede cambiarla por otra del menú o pedir sin guarnición.
 - RF-12. El empleado puede modificar o cancelar su pedido de un día hasta el cierre.
 - RF-13. Pasado el cierre, el empleado solo ve su pedido; los cambios los pide a Tasty por WhatsApp.
+- RF-13b. Tasty puede abrir entregas en días que ya pasaron y cargarles pedidos, para completar el mes (el menú de esa semana tiene que estar cargado).
 - RF-14. Tasty puede crear, modificar y cancelar pedidos de cualquier empleado en cualquier momento, incluso cerrado el día.
 - RF-15. Estados del pedido: **Confirmado → Entregado**, o **Cancelado**. Tasty marca entregado, individual o masivamente por fecha y empresa.
 - RF-16. El admin de empresa ve el consolidado de los pedidos de su empresa.

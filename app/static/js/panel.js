@@ -538,7 +538,7 @@ async function vistaMenu() {
     return `<div class="${clases}">
       <h3>${esc(cap(fechaCorta(d.fecha)))}</h3>
       <p class="c">${esc(detalle)}</p>
-      <ul class="chips">${d.especiales.map((p) => chipPlato(p, { quitar: cerrado ? null : d.fecha })).join("") || '<li class="c">Sin especiales</li>'}</ul>
+      <ul class="chips">${d.especiales.map((p) => chipPlato(p, { quitar: d.fecha })).join("") || '<li class="c">Sin especiales</li>'}</ul>
       ${d.feriado ? "" : `<button class="agregar" data-destino="${d.fecha}">Agregar especial</button>`}
     </div>`;
   }).join("");
@@ -549,7 +549,7 @@ async function vistaMenu() {
     const cerrado = yaPaso(entrega?.cierre_at ?? d.cierre);
     const texto = entrega ? `${entrega.pedidos} ${entrega.pedidos === 1 ? "pedido" : "pedidos"}` : "Sin entrega";
     return `<td><label class="toggle${cerrado ? " cerrado" : ""}"><input type="checkbox" data-empresa="${e.id}" data-fecha="${d.fecha}"
-      ${entrega ? `data-entrega="${entrega.fecha_entrega_id}" checked` : ""} ${cerrado ? "disabled" : ""}><span>${texto}</span></label></td>`;
+      ${entrega ? `data-entrega="${entrega.fecha_entrega_id}" checked` : ""}><span>${texto}</span></label></td>`;
   }).join("")}</tr>`).join("");
 
   vista.innerHTML = `

@@ -118,9 +118,26 @@ def test_no_se_abre_fin_de_semana_ni_feriado(client, base):
     assert client.post(url, json={"fecha": "2026-12-25"}).status_code == 422
 
 
-def test_no_se_abre_fecha_pasada_ni_en_empresa_inactiva(client, base):
+def test_tasty_abre_una_fecha_pasada_y_carga_pedidos(client, base):
+    """Para completar el mes: el cierre ya venció, así que solo Tasty carga pedidos."""
+    ids = [base.milanesa["id"], base.tarta["id"]]
+    client.put("/api/menu/semanas/2026-12-07/fijos", json={"plato_ids": ids})
+    pasada = base.abrir("2026-12-07")  # el reloj de prueba está en el jueves 10
+    assert pasada["cierre_at"] == "2026-12-04T17:00:00-03:00"
+    r = client.put(
+        f"/api/fechas/{pasada['id']}/pedidos/{base.ana['id']}", json={"plato_id": base.tarta["id"]}
+    )
+    assert r.status_code == 201
+    r = client.put(
+        f"/api/mi/pedidos/{pasada['id']}",
+        json={"plato_id": base.tarta["id"]},
+        headers=token(base.beto),
+    )
+    assert r.status_code == 422
+
+
+def test_no_se_abre_fecha_en_empresa_inactiva(client, base):
     url = f"/api/empresas/{base.empresa['id']}/fechas"
-    assert client.post(url, json={"fecha": "2026-12-09"}).status_code == 422
     client.patch(f"/api/empresas/{base.empresa['id']}", json={"activa": False})
     assert client.post(url, json={"fecha": "2026-12-16"}).status_code == 422
 

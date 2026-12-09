@@ -206,12 +206,11 @@ tr:hover .fila-accion, .fila-accion:focus { opacity: 1; }
 .esp-dia .chips { flex-direction: column; align-items: stretch; }
 .esp-dia .chip-plato { justify-content: space-between; }
 .esp-dia.feriado { border-top-style: dashed; color: var(--marron-suave); }
-.esp-dia.cerrado .agregar { display: none; }
 .entregas td, .entregas th { text-align: left; }
 .entregas tfoot td { color: var(--marron-suave); font-size: .84rem; border-bottom: 0; }
 .toggle { display: inline-flex; align-items: center; gap: .45rem; cursor: pointer; font-size: .88rem; }
 .toggle input { accent-color: var(--marron); width: 17px; height: 17px; }
-.toggle.cerrado { cursor: default; color: var(--marron-suave); }
+.toggle.cerrado { color: var(--marron-suave); }
 .feriado-celda { color: var(--marron-suave); font-style: italic; }
 
 .buscador { position: fixed; top: 12vh; left: 50%; transform: translateX(-50%); width: min(560px, 94vw); max-height: 72vh; background: var(--blanco); border-radius: 6px; box-shadow: 0 18px 50px rgba(71,54,54,.3); z-index: 120; display: none; flex-direction: column; }

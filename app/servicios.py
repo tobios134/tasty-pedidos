@@ -316,14 +316,15 @@ def crear_fecha(
     cierre_manual: datetime | None,
     ahora: datetime,
 ) -> FechaEntrega:
-    """Marca que la empresa recibe entrega ese día. El menú es el común de la semana."""
+    """Marca que la empresa recibe entrega ese día. El menú es el común de la semana.
+
+    Puede ser un día que ya pasó: Tasty completa así lo que se entregó (con el cierre vencido,
+    solo Tasty carga pedidos)."""
     if not empresa.activa:
         raise ReglaNegocio(f"La empresa '{empresa.nombre}' está inactiva")
     fer = feriados(db)
     if not es_dia_habil(fecha, fer):
         raise ReglaNegocio(f"El {dia_txt(fecha)} no es día hábil (fin de semana o feriado)")
-    if fecha < hoy_local(ahora):
-        raise ReglaNegocio(f"El {dia_txt(fecha)} ya pasó")
     existente = select(FechaEntrega.id).where(
         FechaEntrega.empresa_id == empresa.id, FechaEntrega.fecha == fecha
     )
