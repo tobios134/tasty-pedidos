@@ -123,6 +123,8 @@ def etiquetas_docx(pedidos: list[Pedido], elaboracion: date | None = None) -> by
             f"F. Elab.: {fecha:%d/%m/%Y}",
             _vianda(p),
         ]
+        if p.comentario:
+            lineas.append(f"Nota: {p.comentario}")
         parrafo = vacio if (i == 0 and vacio is not None) else doc.add_paragraph()
         run = parrafo.add_run(lineas[0])
         for linea in lineas[1:]:
@@ -136,7 +138,16 @@ def etiquetas_docx(pedidos: list[Pedido], elaboracion: date | None = None) -> by
 
 # ---------------------------------------------------------------- exportación (Excel y CSV)
 
-COLUMNAS = ["Fecha", "Empresa", "Empleado", "Plato", "Guarnición", "Estado", "Cargado por"]
+COLUMNAS = [
+    "Fecha",
+    "Empresa",
+    "Empleado",
+    "Plato",
+    "Guarnición",
+    "Comentario",
+    "Estado",
+    "Cargado por",
+]
 
 
 def _fila(p: Pedido) -> list:
@@ -146,6 +157,7 @@ def _fila(p: Pedido) -> list:
         p.empleado.nombre,
         p.plato.nombre,
         p.guarnicion.nombre if p.guarnicion else "Sin guarnición",
+        p.comentario or "",
         p.estado.value.capitalize(),
         "Tasty" if p.creado_por == "tasty" else "Empleado",
     ]
@@ -219,6 +231,7 @@ class Vianda:
     empleado: str
     vianda: str
     estado: EstadoPedido
+    comentario: str | None = None
 
 
 @dataclass
@@ -252,7 +265,7 @@ def reparto(db: Session, fecha: date) -> list[ParadaReparto]:
                 direccion=fe.empresa.direccion,
                 hora_entrega=fe.hora_entrega,
                 viandas=[
-                    Vianda(p.empleado.nombre, t, p.estado)
+                    Vianda(p.empleado.nombre, t, p.estado, p.comentario)
                     for p, t in zip(suyos, textos, strict=True)
                 ],
                 consolidado=sorted(Counter(textos).items(), key=lambda x: (-x[1], x[0])),

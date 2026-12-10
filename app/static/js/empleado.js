@@ -63,7 +63,8 @@ function cuerpoDia(d, i) {
     const etiqueta = `${p.plato} ${textoGuarni(p)}`;
     cuerpo = `<button class="etiqueta" data-i="${i}" ${editable ? "" : "disabled"}
         aria-label="${editable ? "Cambiar vianda" : "Vianda"} del ${esc(nombre)}: ${esc(etiqueta)}">
-        <span class="plato">${esc(p.plato)}</span><span class="guarni">${esc(textoGuarni(p))}</span></button>`;
+        <span class="plato">${esc(p.plato)}</span><span class="guarni">${esc(textoGuarni(p))}</span>
+        ${p.comentario ? `<span class="nota-pedido">${esc(p.comentario)}</span>` : ""}</button>`;
   } else if (d.abierto) {
     cuerpo = `<button class="vacio" data-i="${i}"><span class="t">Elegí tu vianda</span>
       <span class="s">Todavía no pediste para este día</span></button>`;
@@ -149,6 +150,7 @@ function abrir(i) {
   pintarGuarni(elegido, d.pedido ? d.pedido.guarnicion_id : undefined);
   document.querySelectorAll("input[name=plato]").forEach((r) =>
     r.addEventListener("change", () => pintarGuarni(+r.value)));
+  $("comentario").value = d.pedido?.comentario ?? "";
   $("cancelar-vianda").hidden = !d.pedido;
 
   quienAbrio = document.activeElement;
@@ -197,7 +199,7 @@ async function guardar() {
   try {
     await api(`/api/mi/pedidos/${d.fecha_entrega.id}`, {
       metodo: "PUT",
-      cuerpo: { plato_id: +p.value, guarnicion_id: g?.value ? +g.value : null },
+      cuerpo: { plato_id: +p.value, guarnicion_id: g?.value ? +g.value : null, comentario: $("comentario").value },
     });
     cerrarHoja();
     avisar(`Vianda del ${nombreDia(d.fecha)} guardada.`);

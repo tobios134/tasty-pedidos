@@ -284,7 +284,7 @@ async function vistaPedidos() {
   const filasPedidos = pedidos.map((p) => `
     <tr>
       <td>${esc(p.empleado)}${mostrarEmpresa ? `<span class="guarni-celda">${esc(nombreEmpresa[p.empresa_id] ?? "")}</span>` : ""}</td>
-      <td>${esc(p.plato)}<span class="guarni-celda">${esc(p.guarnicion ?? "Sin guarnición")}</span></td>
+      <td>${esc(p.plato)}<span class="guarni-celda">${esc(p.guarnicion ?? "Sin guarnición")}</span>${p.comentario ? `<span class="nota-celda">Nota: ${esc(p.comentario)}</span>` : ""}</td>
       <td><span class="chip ${p.estado}">${cap(p.estado)}</span>${p.creado_por === "tasty" ? '<span class="chip tasty" title="Cargado por Tasty">Tasty</span>' : ""}</td>
       <td>${esTasty() && p.estado === "confirmado" ? `<div class="acciones-fila">
         <button class="link" data-cambiar="${p.id}">Cambiar</button>
@@ -387,6 +387,8 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
         <select id="fp-plato">${pedido ? "" : '<option value="">Elegí un plato</option>'}${grupoPlatos("Especiales del día", menu.especiales)}${grupoPlatos("Fijos de la semana", menu.fijos)}</select></div>
       <div class="campo"><label for="fp-guarni">Guarnición</label>
         <select id="fp-guarni">${opcionesSelect(menu.guarniciones.map((g) => [g.id, g.nombre]), pedido?.guarnicion_id, { vacio: "Sin guarnición" })}</select></div>
+      <div class="campo"><label for="fp-comentario">Aclaración para la cocina</label>
+        <input id="fp-comentario" maxlength="200" placeholder="Opcional. Por ejemplo: sin aceto" value="${esc(pedido?.comentario ?? "")}"></div>
       <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">${pedido ? "Guardar cambios" : "Cargar pedido"}</button></div>
     </form>`);
   $("#fp-plato", cuerpo).addEventListener("change", (e) => {
@@ -408,7 +410,7 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
     }
     const ok = await hacer(() => pedir(`/api/fechas/${feId}/pedidos/${empleadoId}`, {
       metodo: "PUT",
-      cuerpo: { plato_id: Number(platoId), guarnicion_id: guarni ? Number(guarni) : null },
+      cuerpo: { plato_id: Number(platoId), guarnicion_id: guarni ? Number(guarni) : null, comentario: $("#fp-comentario", cuerpo).value },
     }), pedido ? "Vianda cambiada." : "Pedido cargado.");
     if (ok) cerrarModal();
   });
@@ -503,7 +505,7 @@ async function vistaReparto() {
           <table>
             <thead><tr><th class="casilla"><span class="solo-lectores">Entregada</span></th><th>Empleado</th><th>Vianda</th></tr></thead>
             <tbody>${p.viandas.map((v) => `<tr><td class="casilla">${v.estado === "entregado" ? "✓" : "☐"}</td>
-              <td>${esc(v.empleado)}</td><td>${esc(v.vianda)}</td></tr>`).join("")}</tbody>
+              <td>${esc(v.empleado)}</td><td>${esc(v.vianda)}${v.comentario ? `<span class="nota-celda">Nota: ${esc(v.comentario)}</span>` : ""}</td></tr>`).join("")}</tbody>
           </table>
         </div>` : '<p class="estado-vacio">Esta empresa no tiene viandas ese día.</p>'}
       </section>`).join("") || '<p class="estado-vacio">Ese día no hay entregas.</p>'}`;

@@ -178,6 +178,9 @@ class Especial(Base):
     plato: Mapped[Plato] = relationship()
 
 
+LARGO_COMENTARIO = 200
+
+
 class Pedido(Base):
     __tablename__ = "pedido"
     __table_args__ = (
@@ -197,6 +200,8 @@ class Pedido(Base):
     fecha_entrega_id: Mapped[int] = mapped_column(ForeignKey("fecha_entrega.id"))
     plato_id: Mapped[int] = mapped_column(ForeignKey("plato.id"))
     guarnicion_id: Mapped[int | None] = mapped_column(ForeignKey("guarnicion.id"))
+    # Aclaración para la cocina, por ejemplo "sin aceto". Va en la etiqueta.
+    comentario: Mapped[str | None] = mapped_column(String(LARGO_COMENTARIO))
     estado: Mapped[EstadoPedido] = mapped_column(
         _enum(EstadoPedido), default=EstadoPedido.CONFIRMADO
     )

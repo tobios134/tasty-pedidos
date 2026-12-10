@@ -421,6 +421,8 @@ def guardar_pedido(
     guarnicion_indicada: bool,
     ahora: datetime,
     autor: str,
+    comentario: str | None = None,
+    comentario_indicado: bool = False,
 ) -> tuple[Pedido, bool]:
     """Crea o modifica el pedido activo del empleado para esa fecha.
 
@@ -444,6 +446,8 @@ def guardar_pedido(
         db.add(pedido)
     pedido.plato_id = plato_id
     pedido.guarnicion_id = guarnicion_id
+    if comentario_indicado:
+        pedido.comentario = comentario
     db.commit()
     db.refresh(pedido)
     return pedido, creado

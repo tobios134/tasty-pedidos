@@ -94,6 +94,11 @@ p { margin: 0; }
 .hoja-cuerpo { overflow-y: auto; padding: .4rem 1.25rem 1rem; }
 .grupo { border: 0; margin: .9rem 0 0; padding: 0; }
 .grupo legend { font: 400 1.1rem var(--f-titulo); padding: 0; margin-bottom: .4rem; }
+.grupo .legend { display: block; font: 400 1.1rem var(--f-titulo); margin-bottom: .4rem; }
+.grupo .opcional { font: .84rem var(--f-texto); color: var(--marron-suave); }
+.grupo textarea { width: 100%; box-sizing: border-box; padding: .7rem .85rem; border: 1px solid var(--linea); border-radius: 3px; font: inherit; font-size: 1rem; resize: vertical; }
+.grupo textarea:focus { border-color: var(--pantano); outline: 2px solid var(--celeste-agua); outline-offset: 0; }
+.etiqueta .nota-pedido { display: block; font-size: .84rem; font-style: italic; color: var(--celeste-agua); margin-top: .3rem; }
 .grupo .nota { font-size: .84rem; color: var(--pantano); margin: -.1rem 0 .55rem; }
 .opcion { display: flex; align-items: center; gap: .75rem; padding: .75rem .85rem; border: 1px solid var(--linea); border-radius: 3px; margin-bottom: .45rem; cursor: pointer; }
 .opcion:hover { border-color: var(--celeste); }
@@ -305,6 +310,7 @@ tr:hover .fila-accion, .fila-accion:focus { opacity: 1; }
 .link-copiar input { flex: 1 1 320px; min-height: 40px; padding: .4rem .7rem; border: 1px solid var(--linea); border-radius: 3px; background: var(--beige-suave); font-size: .88rem; color: var(--marron); }
 .acciones-fila { display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
 .guarni-celda { display: block; color: var(--marron-suave); font-size: .85rem; }
+.nota-celda { display: block; font-size: .85rem; font-style: italic; color: var(--pantano); margin-top: .15rem; }
 td .chip + .chip { margin-left: .3rem; }
 .fila-baja td { color: #a99d9d; }
 .navegar-semana { display: flex; gap: .4rem; }

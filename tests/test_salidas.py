@@ -21,7 +21,13 @@ def dia(client, base):
         assert r.status_code == 201, r.text
 
     pedir(base.beto, acme, plato_id=base.milanesa["id"])  # con puré por defecto
-    pedir(base.ana, acme, plato_id=base.tarta["id"], guarnicion_id=base.ensalada["id"])
+    pedir(
+        base.ana,
+        acme,
+        plato_id=base.tarta["id"],
+        guarnicion_id=base.ensalada["id"],
+        comentario="  Sin aceto,\n por favor ",
+    )
     pedir(base.zoe, globex, plato_id=base.tarta["id"])
     cancelado = client.post(
         f"/api/empresas/{base.empresa['id']}/empleados", json={"nombre": "Cami"}
@@ -60,7 +66,8 @@ def test_etiquetas_una_por_vianda_ordenadas_por_empresa(client, dia):
     assert 'filename="Etiquetas 16-12-2026.docx"' in r.headers["content-disposition"]
     _, textos = _etiquetas(r)
     assert textos == [
-        "Ana (ACME)\nF. Elab.: 16/12/2026\nTarta de verdura con ensalada",
+        "Ana (ACME)\nF. Elab.: 16/12/2026\nTarta de verdura con ensalada"
+        "\nNota: Sin aceto, por favor",
         "Beto (ACME)\nF. Elab.: 16/12/2026\nMilanesa napolitana con puré de calabaza",
         "Zoe (Globex)\nF. Elab.: 16/12/2026\nTarta de verdura",
     ]
@@ -105,11 +112,13 @@ def test_excel_con_pedidos_y_consolidado(client, dia):
         "Empleado",
         "Plato",
         "Guarnición",
+        "Comentario",
         "Estado",
         "Cargado por",
     )
     assert [f[1:3] for f in filas[1:]] == [("ACME", "Ana"), ("ACME", "Beto"), ("Globex", "Zoe")]
     assert filas[2][4] == "Puré de calabaza" and filas[3][4] == "Sin guarnición"
+    assert filas[1][5] == "Sin aceto, por favor" and filas[2][5] is None
     assert filas[1][0].date().isoformat() == "2026-12-16"
     consolidado = list(libro["Consolidado"].iter_rows(values_only=True))
     assert [f[1:] for f in consolidado[1:]] == [
@@ -122,7 +131,7 @@ def test_excel_con_pedidos_y_consolidado(client, dia):
 def test_excel_con_cancelados(client, dia):
     r = client.get("/api/salidas/pedidos.xlsx?desde=2026-12-16&incluir_cancelados=true")
     filas = list(load_workbook(io.BytesIO(r.content))["Pedidos"].iter_rows(values_only=True))
-    assert ("Cami", "Cancelado") in [(f[2], f[5]) for f in filas[1:]]
+    assert ("Cami", "Cancelado") in [(f[2], f[6]) for f in filas[1:]]
 
 
 def test_csv_para_excel_en_espanol(client, dia):
@@ -130,8 +139,10 @@ def test_csv_para_excel_en_espanol(client, dia):
     assert r.status_code == 200
     assert r.content.startswith("﻿".encode())
     lineas = r.content.decode("utf-8-sig").splitlines()
-    assert lineas[0] == "Fecha;Empresa;Empleado;Plato;Guarnición;Estado;Cargado por"
-    assert lineas[1] == "16/12/2026;ACME;Ana;Tarta de verdura;Ensalada;Confirmado;Empleado"
+    assert lineas[0] == "Fecha;Empresa;Empleado;Plato;Guarnición;Comentario;Estado;Cargado por"
+    assert lineas[1] == (
+        "16/12/2026;ACME;Ana;Tarta de verdura;Ensalada;Sin aceto, por favor;Confirmado;Empleado"
+    )
     assert len(lineas) == 4
 
 
@@ -166,7 +177,10 @@ def test_hoja_de_reparto(client, base, dia):
     assert [p["empresa"] for p in paradas] == ["Globex", "ACME"]  # por horario
     acme = paradas[1]
     assert acme["direccion"] == "Av. Siempreviva 742" and acme["hora_entrega"] == "12:30:00"
-    assert [v["empleado"] for v in acme["viandas"]] == ["Ana", "Beto"]
+    assert [(v["empleado"], v["comentario"]) for v in acme["viandas"]] == [
+        ("Ana", "Sin aceto, por favor"),
+        ("Beto", None),
+    ]
     assert acme["consolidado"] == [
         ["Milanesa napolitana con puré de calabaza", 1],
         ["Tarta de verdura con ensalada", 1],

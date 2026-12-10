@@ -3,10 +3,10 @@
 from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ConfigDict, Field, field_serializer
+from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator
 
 from app.config import get_settings
-from app.models import EstadoPedido, Pedido, Rol
+from app.models import LARGO_COMENTARIO, EstadoPedido, Pedido, Rol
 from app.seguridad import LARGO_MINIMO_PASSWORD
 
 
@@ -216,6 +216,18 @@ class PedidoIn(BaseModel):
             "Enviar null para pedir sin guarnición."
         ),
     )
+    comentario: str | None = Field(
+        default=None,
+        max_length=LARGO_COMENTARIO,
+        description="Aclaración para la cocina. Si se omite, queda la que ya tenía el pedido.",
+    )
+
+    @field_validator("comentario")
+    @classmethod
+    def _limpiar_comentario(cls, v: str | None) -> str | None:
+        # Una sola línea (va en la etiqueta); vacío equivale a sin comentario.
+        v = " ".join(v.split()) if v else ""
+        return v or None
 
 
 class PedidoOut(BaseModel):
@@ -229,6 +241,7 @@ class PedidoOut(BaseModel):
     plato: str
     guarnicion_id: int | None
     guarnicion: str | None
+    comentario: str | None
     estado: EstadoPedido
     creado_por: str
 
@@ -245,6 +258,7 @@ class PedidoOut(BaseModel):
             plato=p.plato.nombre,
             guarnicion_id=p.guarnicion_id,
             guarnicion=p.guarnicion.nombre if p.guarnicion else None,
+            comentario=p.comentario,
             estado=p.estado,
             creado_por=p.creado_por,
         )

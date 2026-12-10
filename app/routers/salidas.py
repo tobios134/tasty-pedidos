@@ -68,6 +68,7 @@ class ViandaOut(BaseModel):
     empleado: str
     vianda: str
     estado: EstadoPedido
+    comentario: str | None = None
 
 
 class ParadaOut(BaseModel):

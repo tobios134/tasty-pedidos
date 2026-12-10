@@ -67,6 +67,8 @@ def pedir(
         plato_id=datos.plato_id,
         guarnicion_id=datos.guarnicion_id,
         guarnicion_indicada="guarnicion_id" in datos.model_fields_set,
+        comentario=datos.comentario,
+        comentario_indicado="comentario" in datos.model_fields_set,
         ahora=ahora,
         autor=AUTOR_EMPLEADO,
     )

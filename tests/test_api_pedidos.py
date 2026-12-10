@@ -123,6 +123,31 @@ def test_volver_a_pedir_modifica_el_mismo_pedido(client, base):
     assert r.json()["plato"] == "Tarta de verdura"
 
 
+def test_comentario_para_la_cocina(client, base):
+    fe = base.abrir("2026-12-16")
+    r = pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"], comentario=" Sin aceto ")
+    assert r.status_code == 201
+    assert r.json()["comentario"] == "Sin aceto"
+
+    # Si no se manda, queda el que estaba; vacío lo borra.
+    r = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"])
+    assert r.json()["comentario"] == "Sin aceto"
+    r = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"], comentario="   ")
+    assert r.json()["comentario"] is None
+
+    largo = pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"], comentario="x" * 201)
+    assert largo.status_code == 422
+
+
+def test_tasty_carga_un_pedido_con_comentario(client, base):
+    fe = base.abrir("2026-12-16")
+    url = f"/api/fechas/{fe['id']}/pedidos/{base.ana['id']}"
+    r = client.put(url, json={"plato_id": base.tarta["id"], "comentario": "Sin cebolla"})
+    assert r.json()["comentario"] == "Sin cebolla"
+    lista = client.get("/api/pedidos?desde=2026-12-16&hasta=2026-12-16").json()
+    assert [p["comentario"] for p in lista] == ["Sin cebolla"]
+
+
 def test_cancelar_y_volver_a_pedir(client, base):
     fe = base.abrir("2026-12-16")
     primero = pedir(client, base.ana, fe["id"], plato_id=base.milanesa["id"]).json()

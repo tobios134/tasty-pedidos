@@ -39,6 +39,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 **Pedidos**
 - RF-10. El empleado ve la semana de lunes a viernes y, para cada día abierto, elige **un plato y una guarnición**.
 - RF-11. Una vianda por empleado por día.
+- RF-11c. El pedido puede llevar una **aclaración para la cocina** opcional (por ejemplo "sin aceto"), de hasta 200 caracteres. Se imprime en la etiqueta y sale en el panel, la hoja de reparto y el Excel. Tasty también la puede cargar o cambiar.
 - RF-11b. Cada plato puede tener una **guarnición por defecto**, que se propone al pedirlo y siempre se ofrece en el menú del día. El empleado puede cambiarla por otra del menú o pedir sin guarnición.
 - RF-12. El empleado puede modificar o cancelar su pedido de un día hasta el cierre.
 - RF-13. Pasado el cierre, el empleado solo ve su pedido; los cambios los pide a Tasty por WhatsApp.
