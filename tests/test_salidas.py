@@ -122,13 +122,9 @@ def test_excel_con_pedidos_y_consolidado(client, dia):
     assert filas[1][0].date().isoformat() == "2026-12-16"
     assert libro.sheetnames == ["Consolidado por día", "Por persona", "Por día"]
     consolidado = list(libro["Consolidado por día"].iter_rows(values_only=True))
-    assert [f[1:] for f in consolidado[1:]] == [
-        ("Milanesa napolitana", "Puré de calabaza", 1),
-        ("Tarta de verdura", "Ensalada", 1),
-        ("Tarta de verdura", "Sin guarnición", 1),
-        ("Total del día", None, 3),
-        ("Total general", None, 3),
-    ]
+    assert consolidado[0] == ("Fecha", "Viandas")
+    assert consolidado[1][0].date().isoformat() == "2026-12-16"
+    assert [f[1] for f in consolidado[1:]] == [3, 3]
 
 
 def _hoja(r, nombre):
@@ -146,22 +142,18 @@ def test_excel_agrupa_por_persona_y_totaliza_cada_dia(client, base, dia):
     r = client.get(
         "/api/salidas/pedidos.xlsx?desde=2026-12-14&hasta=2026-12-18&incluir_cancelados=true"
     )
-    personas = [
-        (f[1], f[2] if f[2] == "Total" else f[2].day, f[3]) for f in _hoja(r, "Por persona")
+    assert _hoja(r, "Por persona") == [
+        ("ACME", "Ana", 2),
+        ("ACME", "Beto", 1),  # Cami no figura: su única vianda está cancelada
+        ("Globex", "Zoe", 1),
+        ("Total", None, 4),
     ]
-    assert personas == [
-        ("Ana", 16, "Tarta de verdura"),
-        ("Ana", 17, "Milanesa napolitana"),
-        ("Ana", "Total", "2 viandas"),
-        ("Beto", 16, "Milanesa napolitana"),
-        ("Beto", "Total", "1 vianda"),
-        ("Cami", 16, "Tarta de verdura"),
-        ("Cami", "Total", "0 viandas"),  # la cancelada se ve pero no suma
-        ("Zoe", 16, "Tarta de verdura"),
-        ("Zoe", "Total", "1 vianda"),
+    por_dia = _hoja(r, "Consolidado por día")
+    assert [(f[0] if f[0] == "Total" else f[0].day, f[1]) for f in por_dia] == [
+        (16, 3),
+        (17, 1),
+        ("Total", 4),
     ]
-    totales = [f[3] for f in _hoja(r, "Consolidado por día") if f[1].startswith("Total")]
-    assert totales == [3, 1, 4]
 
 
 def test_excel_sin_pedidos(client, base):
@@ -184,8 +176,8 @@ def test_un_comentario_no_se_vuelve_formula(client, base):
 def test_admin_baja_el_excel_solo_de_su_empresa(client, anonimo, base, dia):
     admin = crear_admin(client, base.empresa["id"])
     r = anonimo.get("/api/salidas/pedidos.xlsx?desde=2026-12-16", headers=admin)
-    assert {f[0] for f in _hoja(r, "Por persona")} == {"ACME"}
-    assert _hoja(r, "Consolidado por día")[-1][3] == 2
+    assert _hoja(r, "Por persona") == [("ACME", "Ana", 1), ("ACME", "Beto", 1), ("Total", None, 2)]
+    assert _hoja(r, "Consolidado por día")[-1] == ("Total", 2)
 
 
 def test_excel_con_cancelados(client, dia):

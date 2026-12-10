@@ -5,7 +5,6 @@ import io
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, time
-from itertools import groupby
 
 from docx import Document
 from docx.enum.text import WD_BREAK
@@ -181,43 +180,32 @@ def _ajustar_columnas(hoja) -> None:
         hoja.column_dimensions[get_column_letter(i)].width = min(max(largo + 2, 10), 60)
 
 
+def _activos(pedidos: list[Pedido]) -> list[Pedido]:
+    return [p for p in pedidos if p.estado is not EstadoPedido.CANCELADO]
+
+
 def _hoja_consolidado(hoja, pedidos: list[Pedido]) -> None:
-    """Cantidades por día, plato y guarnición, con el total de cada día. Sin canceladas."""
-    _agregar(hoja, ["Fecha", "Plato", "Guarnición", "Cantidad"], negrita=True)
-    activos = [p for p in pedidos if p.estado is not EstadoPedido.CANCELADO]
-    for fecha, del_dia in groupby(activos, key=lambda p: p.fecha_entrega.fecha):
-        conteo = Counter(
-            (p.plato.nombre, p.guarnicion.nombre if p.guarnicion else "Sin guarnición")
-            for p in del_dia
-        )
-        for (plato, guarnicion), n in sorted(conteo.items(), key=lambda x: (-x[1], x[0])):
-            _agregar(hoja, [fecha, plato, guarnicion, n])
-        _agregar(hoja, [fecha, "Total del día", None, conteo.total()], negrita=True)
-    if activos:
-        _agregar(hoja, [None, "Total general", None, len(activos)], negrita=True)
+    """Cuántas viandas hubo cada día. Sin canceladas ni detalle de platos."""
+    _agregar(hoja, ["Fecha", "Viandas"], negrita=True)
+    conteo = Counter(p.fecha_entrega.fecha for p in _activos(pedidos))
+    for fecha, n in sorted(conteo.items()):
+        _agregar(hoja, [fecha, n])
+    if conteo:
+        _agregar(hoja, ["Total", conteo.total()], negrita=True)
 
 
 def _hoja_por_persona(hoja, pedidos: list[Pedido]) -> None:
-    """Las viandas de cada empleado, día por día, con su total (las canceladas no suman)."""
-    _agregar(
-        hoja,
-        ["Empresa", "Empleado", "Fecha", "Plato", "Guarnición", "Comentario", "Estado"],
-        negrita=True,
-    )
-
+    """Cuántas viandas pidió cada empleado en el rango. Sin canceladas ni detalle de platos."""
+    _agregar(hoja, ["Empresa", "Empleado", "Viandas"], negrita=True)
     # El id separa a dos personas con el mismo nombre.
-    def persona(p: Pedido):
-        return p.fecha_entrega.empresa.nombre, p.empleado.nombre, p.empleado_id
-
-    ordenados = sorted(pedidos, key=lambda p: (*persona(p), p.fecha_entrega.fecha))
-    for (empresa, empleado, _), grupo in groupby(ordenados, key=persona):
-        suyos = list(grupo)
-        for p in suyos:
-            fecha, _, _, plato, guarnicion, comentario, estado, _ = _fila(p)
-            _agregar(hoja, [empresa, empleado, fecha, plato, guarnicion, comentario, estado])
-        total = sum(p.estado is not EstadoPedido.CANCELADO for p in suyos)
-        texto = f"{total} vianda" if total == 1 else f"{total} viandas"
-        _agregar(hoja, [empresa, empleado, "Total", texto], negrita=True)
+    conteo = Counter(
+        (p.fecha_entrega.empresa.nombre, p.empleado.nombre, p.empleado_id)
+        for p in _activos(pedidos)
+    )
+    for (empresa, empleado, _), n in sorted(conteo.items()):
+        _agregar(hoja, [empresa, empleado, n])
+    if conteo:
+        _agregar(hoja, ["Total", None, conteo.total()], negrita=True)
 
 
 def _hoja_por_dia(hoja, pedidos: list[Pedido]) -> None:
@@ -228,7 +216,7 @@ def _hoja_por_dia(hoja, pedidos: list[Pedido]) -> None:
 
 
 def pedidos_xlsx(pedidos: list[Pedido]) -> bytes:
-    """Tres hojas: consolidado por día, viandas por persona y viandas por día."""
+    """Tres hojas: cantidad por día, cantidad por persona y el detalle de cada vianda."""
     libro = Workbook()
     libro.remove(libro.active)
     for titulo, armar in (
