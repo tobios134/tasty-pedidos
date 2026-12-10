@@ -460,7 +460,7 @@ function formularioExportar(fecha) {
         <div class="campo"><label for="ex-hasta">Hasta</label><input id="ex-hasta" type="date" value="${sumarDias(lunes, 4)}" required></div>
       </div>
       <div class="campo"><label for="ex-formato">Formato</label>
-        <select id="ex-formato">${opcionesSelect([["xlsx", "Excel (con hoja de consolidado)"], ["csv", "CSV"]], "xlsx")}</select></div>
+        <select id="ex-formato">${opcionesSelect([["xlsx", "Excel (consolidado, por persona y por día)"], ["csv", "CSV"]], "xlsx")}</select></div>
       <label class="check"><input type="checkbox" id="ex-cancelados"> Incluir los pedidos cancelados</label>
       <p class="det">${estado.empresaId ? "Solo los pedidos de la empresa elegida." : "Pedidos de todas las empresas."}</p>
       <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">Descargar</button></div>

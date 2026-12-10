@@ -5,6 +5,7 @@ import io
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, time
+from itertools import groupby
 
 from docx import Document
 from docx.enum.text import WD_BREAK
@@ -163,48 +164,83 @@ def _fila(p: Pedido) -> list:
     ]
 
 
+def _agregar(hoja, fila: list, *, negrita: bool = False) -> None:
+    hoja.append(fila)
+    for celda in hoja[hoja.max_row]:
+        if celda.data_type == "f":  # un texto que empieza con "=" no es una fórmula
+            celda.data_type = "s"
+        if isinstance(celda.value, date):
+            celda.number_format = "DD/MM/YYYY"
+        if negrita:
+            celda.font = Font(bold=True)
+
+
 def _ajustar_columnas(hoja) -> None:
     for i, columna in enumerate(hoja.iter_cols(), start=1):
         largo = max(len(str(c.value)) if c.value is not None else 0 for c in columna)
         hoja.column_dimensions[get_column_letter(i)].width = min(max(largo + 2, 10), 60)
 
 
-def pedidos_xlsx(pedidos: list[Pedido]) -> bytes:
-    """Hoja 'Pedidos' (una fila por vianda) y hoja 'Consolidado' (cantidades por día)."""
-    libro = Workbook()
-    hoja = libro.active
-    hoja.title = "Pedidos"
-    hoja.append(COLUMNAS)
-    for p in pedidos:
-        hoja.append(_fila(p))
-    for celda in hoja["A"][1:]:
-        celda.number_format = "DD/MM/YYYY"
-    hoja.freeze_panes = "A2"
-    hoja.auto_filter.ref = hoja.dimensions
-
-    resumen = libro.create_sheet("Consolidado")
-    resumen.append(["Fecha", "Plato", "Guarnición", "Cantidad"])
+def _hoja_consolidado(hoja, pedidos: list[Pedido]) -> None:
+    """Cantidades por día, plato y guarnición, con el total de cada día. Sin canceladas."""
+    _agregar(hoja, ["Fecha", "Plato", "Guarnición", "Cantidad"], negrita=True)
     activos = [p for p in pedidos if p.estado is not EstadoPedido.CANCELADO]
-    conteo = Counter(
-        (
-            p.fecha_entrega.fecha,
-            p.plato.nombre,
-            p.guarnicion.nombre if p.guarnicion else "Sin guarnición",
+    for fecha, del_dia in groupby(activos, key=lambda p: p.fecha_entrega.fecha):
+        conteo = Counter(
+            (p.plato.nombre, p.guarnicion.nombre if p.guarnicion else "Sin guarnición")
+            for p in del_dia
         )
-        for p in activos
-    )
-    for (fecha, plato, guarnicion), cantidad in sorted(
-        conteo.items(), key=lambda x: (x[0][0], -x[1], x[0][1], x[0][2])
-    ):
-        resumen.append([fecha, plato, guarnicion, cantidad])
-    for celda in resumen["A"][1:]:
-        celda.number_format = "DD/MM/YYYY"
-    resumen.freeze_panes = "A2"
+        for (plato, guarnicion), n in sorted(conteo.items(), key=lambda x: (-x[1], x[0])):
+            _agregar(hoja, [fecha, plato, guarnicion, n])
+        _agregar(hoja, [fecha, "Total del día", None, conteo.total()], negrita=True)
+    if activos:
+        _agregar(hoja, [None, "Total general", None, len(activos)], negrita=True)
 
-    for h in (hoja, resumen):
-        for celda in h[1]:
-            celda.font = Font(bold=True)
-        _ajustar_columnas(h)
+
+def _hoja_por_persona(hoja, pedidos: list[Pedido]) -> None:
+    """Las viandas de cada empleado, día por día, con su total (las canceladas no suman)."""
+    _agregar(
+        hoja,
+        ["Empresa", "Empleado", "Fecha", "Plato", "Guarnición", "Comentario", "Estado"],
+        negrita=True,
+    )
+
+    # El id separa a dos personas con el mismo nombre.
+    def persona(p: Pedido):
+        return p.fecha_entrega.empresa.nombre, p.empleado.nombre, p.empleado_id
+
+    ordenados = sorted(pedidos, key=lambda p: (*persona(p), p.fecha_entrega.fecha))
+    for (empresa, empleado, _), grupo in groupby(ordenados, key=persona):
+        suyos = list(grupo)
+        for p in suyos:
+            fecha, _, _, plato, guarnicion, comentario, estado, _ = _fila(p)
+            _agregar(hoja, [empresa, empleado, fecha, plato, guarnicion, comentario, estado])
+        total = sum(p.estado is not EstadoPedido.CANCELADO for p in suyos)
+        texto = f"{total} vianda" if total == 1 else f"{total} viandas"
+        _agregar(hoja, [empresa, empleado, "Total", texto], negrita=True)
+
+
+def _hoja_por_dia(hoja, pedidos: list[Pedido]) -> None:
+    """Una fila por vianda, ordenadas por fecha, empresa y empleado."""
+    _agregar(hoja, COLUMNAS, negrita=True)
+    for p in pedidos:
+        _agregar(hoja, _fila(p))
+
+
+def pedidos_xlsx(pedidos: list[Pedido]) -> bytes:
+    """Tres hojas: consolidado por día, viandas por persona y viandas por día."""
+    libro = Workbook()
+    libro.remove(libro.active)
+    for titulo, armar in (
+        ("Consolidado por día", _hoja_consolidado),
+        ("Por persona", _hoja_por_persona),
+        ("Por día", _hoja_por_dia),
+    ):
+        hoja = libro.create_sheet(titulo)
+        armar(hoja, pedidos)
+        hoja.freeze_panes = "A2"
+        hoja.auto_filter.ref = hoja.dimensions
+        _ajustar_columnas(hoja)
 
     salida = io.BytesIO()
     libro.save(salida)
@@ -219,6 +255,8 @@ def pedidos_csv(pedidos: list[Pedido]) -> bytes:
     for p in pedidos:
         fila = _fila(p)
         fila[0] = f"{fila[0]:%d/%m/%Y}"
+        # Excel tomaría como fórmula un texto que empieza así, por ejemplo "-sin aceto".
+        fila = [f"'{v}" if v.startswith(("=", "+", "-", "@")) else v for v in fila]
         escritor.writerow(fila)
     return ("﻿" + texto.getvalue()).encode("utf-8")
 

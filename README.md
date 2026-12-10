@@ -16,7 +16,7 @@ Desde **Pedidos** en el panel:
 - **Para cocina:** el consolidado del día por plato y guarnición, en pantalla.
 - **Etiquetas (Word):** una por vianda, con nombre, empresa, "F. Elab." y el plato con su guarnición. A4, 2 columnas, Calibri 16, como el modelo que ya usa Tasty. Se elige la fecha de elaboración.
 - **Hoja de reparto:** una hoja por empresa con dirección, horario, cantidades y la lista de viandas con casilla para tildar. Se imprime desde el navegador.
-- **Exportar Excel:** pedidos de un rango (con hoja "Consolidado") o CSV con `;` para Excel en español. El admin de empresa exporta solo los de su empresa.
+- **Exportar Excel:** pedidos de un rango (hojas "Consolidado por día", "Por persona" y "Por día") o CSV con `;` para Excel en español. El admin de empresa exporta solo los de su empresa.
 
 ## Páginas
 

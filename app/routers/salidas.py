@@ -46,7 +46,7 @@ def exportar_pedidos(
     empresa_id: int | None = None,
     incluir_cancelados: bool = False,
 ):
-    """Pedidos del rango en Excel (`xlsx`, con hoja de consolidado) o `csv`.
+    """Pedidos del rango en Excel (`xlsx`: consolidado por día, por persona y por día) o `csv`.
     Un admin de empresa solo exporta los de su empresa."""
     if formato not in ("xlsx", "csv"):
         return Response(status_code=404)

@@ -105,7 +105,7 @@ def test_excel_con_pedidos_y_consolidado(client, dia):
     assert r.status_code == 200
     assert 'filename="Pedidos 14-12-2026 a 18-12-2026.xlsx"' in r.headers["content-disposition"]
     libro = load_workbook(io.BytesIO(r.content))
-    filas = list(libro["Pedidos"].iter_rows(values_only=True))
+    filas = list(libro["Por día"].iter_rows(values_only=True))
     assert filas[0] == (
         "Fecha",
         "Empresa",
@@ -120,17 +120,77 @@ def test_excel_con_pedidos_y_consolidado(client, dia):
     assert filas[2][4] == "Puré de calabaza" and filas[3][4] == "Sin guarnición"
     assert filas[1][5] == "Sin aceto, por favor" and filas[2][5] is None
     assert filas[1][0].date().isoformat() == "2026-12-16"
-    consolidado = list(libro["Consolidado"].iter_rows(values_only=True))
+    assert libro.sheetnames == ["Consolidado por día", "Por persona", "Por día"]
+    consolidado = list(libro["Consolidado por día"].iter_rows(values_only=True))
     assert [f[1:] for f in consolidado[1:]] == [
         ("Milanesa napolitana", "Puré de calabaza", 1),
         ("Tarta de verdura", "Ensalada", 1),
         ("Tarta de verdura", "Sin guarnición", 1),
+        ("Total del día", None, 3),
+        ("Total general", None, 3),
     ]
+
+
+def _hoja(r, nombre):
+    return list(load_workbook(io.BytesIO(r.content))[nombre].iter_rows(values_only=True))[1:]
+
+
+def test_excel_agrupa_por_persona_y_totaliza_cada_dia(client, base, dia):
+    jueves = base.abrir("2026-12-17")
+    r = client.put(
+        f"/api/mi/pedidos/{jueves['id']}",
+        json={"plato_id": base.milanesa["id"]},
+        headers=token(base.ana),
+    )
+    assert r.status_code == 201
+    r = client.get(
+        "/api/salidas/pedidos.xlsx?desde=2026-12-14&hasta=2026-12-18&incluir_cancelados=true"
+    )
+    personas = [
+        (f[1], f[2] if f[2] == "Total" else f[2].day, f[3]) for f in _hoja(r, "Por persona")
+    ]
+    assert personas == [
+        ("Ana", 16, "Tarta de verdura"),
+        ("Ana", 17, "Milanesa napolitana"),
+        ("Ana", "Total", "2 viandas"),
+        ("Beto", 16, "Milanesa napolitana"),
+        ("Beto", "Total", "1 vianda"),
+        ("Cami", 16, "Tarta de verdura"),
+        ("Cami", "Total", "0 viandas"),  # la cancelada se ve pero no suma
+        ("Zoe", 16, "Tarta de verdura"),
+        ("Zoe", "Total", "1 vianda"),
+    ]
+    totales = [f[3] for f in _hoja(r, "Consolidado por día") if f[1].startswith("Total")]
+    assert totales == [3, 1, 4]
+
+
+def test_excel_sin_pedidos(client, base):
+    r = client.get("/api/salidas/pedidos.xlsx?desde=2026-12-16")
+    assert r.status_code == 200
+    assert _hoja(r, "Consolidado por día") == _hoja(r, "Por persona") == []
+
+
+def test_un_comentario_no_se_vuelve_formula(client, base):
+    fe = base.abrir("2026-12-16")
+    cuerpo = {"plato_id": base.tarta["id"], "comentario": "=1+1"}
+    client.put(f"/api/mi/pedidos/{fe['id']}", json=cuerpo, headers=token(base.ana))
+    r = client.get("/api/salidas/pedidos.xlsx?desde=2026-12-16")
+    celda = load_workbook(io.BytesIO(r.content))["Por día"]["F2"]
+    assert (celda.value, celda.data_type) == ("=1+1", "s")
+    r = client.get("/api/salidas/pedidos.csv?desde=2026-12-16")
+    assert ";'=1+1;" in r.content.decode("utf-8-sig")
+
+
+def test_admin_baja_el_excel_solo_de_su_empresa(client, anonimo, base, dia):
+    admin = crear_admin(client, base.empresa["id"])
+    r = anonimo.get("/api/salidas/pedidos.xlsx?desde=2026-12-16", headers=admin)
+    assert {f[0] for f in _hoja(r, "Por persona")} == {"ACME"}
+    assert _hoja(r, "Consolidado por día")[-1][3] == 2
 
 
 def test_excel_con_cancelados(client, dia):
     r = client.get("/api/salidas/pedidos.xlsx?desde=2026-12-16&incluir_cancelados=true")
-    filas = list(load_workbook(io.BytesIO(r.content))["Pedidos"].iter_rows(values_only=True))
+    filas = list(load_workbook(io.BytesIO(r.content))["Por día"].iter_rows(values_only=True))
     assert ("Cami", "Cancelado") in [(f[2], f[6]) for f in filas[1:]]
 
 
