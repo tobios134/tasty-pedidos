@@ -97,6 +97,81 @@ def test_etiquetas_sin_pedidos(client, base):
     assert textos in ([], [""])
 
 
+# ---------------------------------------------------------------- comanda
+
+
+def test_comanda_del_dia_sin_nombres(client, dia):
+    texto = client.get("/api/salidas/comanda?fecha=2026-12-16").json()["texto"]
+    assert texto.splitlines() == [
+        "PEDIDO – 3 viandas",
+        "",
+        "2 × Tarta de verdura",
+        "   - Ensalada ×1",
+        "       Nota: Sin aceto, por favor",
+        "   - Sin guarnición ×1",
+        "",
+        "1 × Milanesa napolitana",
+        "   - Puré de calabaza",
+    ]
+    for nombre in ("Ana", "Beto", "Zoe", "Cami"):  # tampoco la cancelada
+        assert nombre not in texto
+
+
+def test_comanda_por_empresa(client, dia):
+    url = "/api/salidas/comanda?fecha=2026-12-16&por_empresa=true"
+    lineas = client.get(url).json()["texto"].splitlines()
+    assert lineas[0] == "PEDIDO – 3 viandas"
+    assert lineas[10:] == [
+        "",
+        "ACME – 2 viandas",
+        "",
+        "1 × Milanesa napolitana",
+        "   - Puré de calabaza",
+        "",
+        "1 × Tarta de verdura",
+        "   - Ensalada",
+        "       Nota: Sin aceto, por favor",
+        "",
+        "",
+        "GLOBEX – 1 vianda",
+        "",
+        "1 × Tarta de verdura",
+        "   - Sin guarnición",
+    ]
+
+
+def test_comanda_suma_las_notas_iguales(client, base):
+    fe = base.abrir("2026-12-16")
+    for empleado in (base.ana, base.beto):
+        cuerpo = {"plato_id": base.tarta["id"], "comentario": "Sin cebolla"}
+        client.put(f"/api/mi/pedidos/{fe['id']}", json=cuerpo, headers=token(empleado))
+    texto = client.get("/api/salidas/comanda?fecha=2026-12-16").json()["texto"]
+    assert "       Nota: Sin cebolla ×2" in texto.splitlines()
+
+
+def test_comanda_vacia_y_en_word(client, base, dia):
+    vacia = client.get("/api/salidas/comanda?fecha=2026-12-17").json()["texto"]
+    assert vacia == "No hay viandas para este día."
+    url = f"/api/salidas/comanda.docx?fecha=2026-12-16&empresa_id={base.otra_empresa['id']}"
+    r = client.get(url)
+    assert 'filename="Comanda 16-12-2026.docx"' in r.headers["content-disposition"]
+    _, textos = _etiquetas(r)
+    assert textos == [
+        "Comanda del 16/12/2026",
+        "PEDIDO – 1 vianda",
+        "",
+        "1 × Tarta de verdura",
+        "   - Sin guarnición",
+    ]
+
+
+def test_la_comanda_es_solo_de_tasty(anonimo, client, base):
+    admin = crear_admin(client, base.empresa["id"])
+    assert anonimo.get("/api/salidas/comanda?fecha=2026-12-16", headers=admin).status_code == 403
+    r = anonimo.get("/api/salidas/comanda.docx?fecha=2026-12-16", headers=admin)
+    assert r.status_code == 403
+
+
 # ---------------------------------------------------------------- Excel y CSV
 
 

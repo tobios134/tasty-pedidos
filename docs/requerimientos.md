@@ -50,6 +50,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 
 **Salidas para Tasty**
 - RF-17. Consolidado de cocina por fecha: unidades de cada plato y guarnición.
+- RF-17b. **Comanda** para la cocina: cuántas viandas de cada plato, con sus guarniciones y las aclaraciones agrupadas, **nunca con nombres**. Todas juntas o separada por empresa; se copia como texto o se baja en Word. Solo Tasty.
 - RF-18. Etiquetas nominales (una por vianda, con empleado y empresa) en Word A4 de 2 columnas, como el formato actual.
 - RF-19. Listado de reparto por empresa y fecha, con dirección y horario.
 - RF-20. Exportación a Excel/CSV de pedidos, filtrable por fecha y empresa.

@@ -307,7 +307,8 @@ async function vistaPedidos() {
     <div class="acciones">
       ${esTasty() && confirmados ? '<button class="btn btn-marca btn-chico" id="entregar-todo">Marcar todo entregado</button>' : ""}
       ${esTasty() && entregas.length ? '<button class="btn btn-suave btn-chico" id="cargar-pedido">Cargar un pedido</button>' : ""}
-      ${esTasty() && activos.length ? `<button class="btn btn-suave btn-chico" id="etiquetas">Etiquetas (Word)</button>
+      ${esTasty() && activos.length ? `<button class="btn btn-suave btn-chico" id="comanda">Comanda</button>
+        <button class="btn btn-suave btn-chico" id="etiquetas">Etiquetas (Word)</button>
         <a class="btn btn-suave btn-chico" href="#reparto">Hoja de reparto</a>` : ""}
       <button class="btn btn-suave btn-chico" id="exportar">Exportar Excel</button>
       <p class="estado-cierre">${estadoCierre}</p>
@@ -346,6 +347,7 @@ async function vistaPedidos() {
       "Viandas marcadas como entregadas.");
   });
   $("#cargar-pedido")?.addEventListener("click", () => formularioPedido({ fecha, entregas, pedidos }));
+  $("#comanda")?.addEventListener("click", () => formularioComanda(fecha));
   $("#etiquetas")?.addEventListener("click", () => formularioEtiquetas(fecha, activos.length));
   $("#exportar").addEventListener("click", () => formularioExportar(fecha));
 
@@ -430,6 +432,49 @@ async function bajar(url) {
     else avisar(e.message);
     return false;
   }
+}
+
+/** Lo que hay que cocinar: cantidades por plato y guarnición, con las aclaraciones, sin nombres. */
+function formularioComanda(fecha) {
+  const empresa = estado.empresaId;
+  const cuerpo = abrirModal(`Comanda del ${fechaCorta(fecha)}`, `
+    <div class="form-modal">
+      ${empresa ? '<p class="det">Solo la empresa elegida arriba.</p>' : `<div class="segmentos" role="radiogroup" aria-label="Cómo armar la comanda">
+        <label><input type="radio" name="cm-modo" value="juntas" checked> Todas juntas</label>
+        <label><input type="radio" name="cm-modo" value="empresa"> Separada por empresa</label>
+      </div>`}
+      <div class="ficha-botones">
+        <button class="btn btn-marca btn-chico" id="cm-copiar" type="button">Copiar texto</button>
+        <button class="btn btn-suave btn-chico" id="cm-word" type="button">Descargar Word</button>
+      </div>
+      <pre class="comanda" id="cm-texto" tabindex="0">Cargando…</pre>
+    </div>`);
+  const consulta = () => {
+    const q = new URLSearchParams({ fecha });
+    if (empresa) q.set("empresa_id", empresa);
+    if ($("input[name=cm-modo]:checked", cuerpo)?.value === "empresa") q.set("por_empresa", "true");
+    return q;
+  };
+  const mostrar = async () => {
+    try {
+      $("#cm-texto", cuerpo).textContent = (await pedir(`/api/salidas/comanda?${consulta()}`)).texto;
+    } catch (e) {
+      $("#cm-texto", cuerpo).textContent = "";
+      avisar(e.message);
+    }
+  };
+  $$("input[name=cm-modo]", cuerpo).forEach((r) => r.addEventListener("change", mostrar));
+  $("#cm-copiar", cuerpo).addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText($("#cm-texto", cuerpo).textContent);
+      avisar("Copiaste la comanda.");
+    } catch {
+      window.getSelection().selectAllChildren($("#cm-texto", cuerpo));
+      avisar("No se pudo copiar sola. Quedó seleccionada: copiala con Ctrl + C.");
+    }
+  });
+  $("#cm-word", cuerpo).addEventListener("click", () => bajar(`/api/salidas/comanda.docx?${consulta()}`));
+  mostrar();
 }
 
 function formularioEtiquetas(fecha, cantidad) {

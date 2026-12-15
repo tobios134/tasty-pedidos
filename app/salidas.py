@@ -136,6 +136,83 @@ def etiquetas_docx(pedidos: list[Pedido], elaboracion: date | None = None) -> by
     return salida.getvalue()
 
 
+# ---------------------------------------------------------------- comanda para la cocina
+
+
+def _cantidad(texto: str, n: int, *, mostrar_uno: bool) -> str:
+    return f"{texto} ×{n}" if (n > 1 or mostrar_uno) else texto
+
+
+def _bloque_comanda(titulo: str, pedidos: list[Pedido]) -> list[str]:
+    """'PEDIDO – 12 viandas' y, por plato, sus guarniciones y aclaraciones. Sin nombres."""
+    viandas = "vianda" if len(pedidos) == 1 else "viandas"
+    lineas = [f"{titulo} – {len(pedidos)} {viandas}"]
+    por_plato: dict[str, list[Pedido]] = {}
+    for p in pedidos:
+        por_plato.setdefault(p.plato.nombre, []).append(p)
+    for plato, suyos in sorted(por_plato.items(), key=lambda x: (-len(x[1]), x[0].lower())):
+        lineas += ["", f"{len(suyos)} × {plato}"]
+        por_guarni = Counter(
+            p.guarnicion.nombre if p.guarnicion else "Sin guarnición" for p in suyos
+        )
+        varias = len(por_guarni) > 1
+        for guarni, n in sorted(por_guarni.items(), key=lambda x: (-x[1], x[0].lower())):
+            lineas.append(f"   - {_cantidad(guarni, n, mostrar_uno=varias)}")
+            notas = Counter(
+                p.comentario
+                for p in suyos
+                if p.comentario
+                and (p.guarnicion.nombre if p.guarnicion else "Sin guarnición") == guarni
+            )
+            for nota, m in sorted(notas.items(), key=lambda x: (-x[1], x[0].lower())):
+                lineas.append(f"       Nota: {_cantidad(nota, m, mostrar_uno=False)}")
+    return lineas
+
+
+def comanda_texto(pedidos: list[Pedido], *, por_empresa: bool = False) -> str:
+    """La comanda del día: cuánto hacer de cada plato y guarnición, con las aclaraciones.
+    Sin canceladas. Por empresa, un bloque por cada una después del total."""
+    activos = [p for p in pedidos if p.estado is not EstadoPedido.CANCELADO]
+    if not activos:
+        return "No hay viandas para este día."
+    lineas = _bloque_comanda("PEDIDO", activos)
+    if por_empresa:
+        empresas: dict[str, list[Pedido]] = {}
+        for p in activos:
+            empresas.setdefault(p.fecha_entrega.empresa.nombre, []).append(p)
+        for nombre in sorted(empresas, key=str.lower):
+            lineas += ["", "", *_bloque_comanda(nombre.upper(), empresas[nombre])]
+    return "\n".join(lineas)
+
+
+def comanda_docx(texto: str, titulo: str) -> bytes:
+    """El mismo texto en Word, para imprimir: Calibri 13, títulos en negrita."""
+    doc = Document()
+    seccion = doc.sections[0]
+    seccion.page_width, seccion.page_height = Twips(11906), Twips(16838)
+    for lado in ("top_margin", "bottom_margin", "left_margin", "right_margin"):
+        setattr(seccion, lado, Twips(1000))
+    estilo = doc.styles["Normal"]
+    estilo.font.name = "Calibri"
+    estilo.font.size = Pt(13)
+    estilo.paragraph_format.space_after = Pt(0)
+    encabezado = doc.paragraphs[0] if doc.paragraphs else doc.add_paragraph()
+    encabezado.add_run(titulo).italic = True
+    for linea in texto.splitlines():
+        parrafo = doc.add_paragraph()
+        run = parrafo.add_run(linea)
+        if linea and not linea.startswith(" "):
+            run.bold = True
+            if "×" not in linea:  # el título de cada bloque
+                run.font.size = Pt(16)
+                parrafo.paragraph_format.keep_with_next = True
+        else:
+            parrafo.paragraph_format.keep_with_next = bool(linea)
+    salida = io.BytesIO()
+    doc.save(salida)
+    return salida.getvalue()
+
+
 # ---------------------------------------------------------------- exportación (Excel y CSV)
 
 COLUMNAS = [

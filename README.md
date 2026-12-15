@@ -14,6 +14,7 @@ Una vez por día la app copia la base con la API de backup de SQLite, la comprim
 
 Desde **Pedidos** en el panel:
 - **Para cocina:** el consolidado del día por plato y guarnición, en pantalla.
+- **Comanda:** lo que hay que cocinar ese día, sin nombres: cantidad de cada plato, sus guarniciones y las aclaraciones agrupadas. Todas las empresas juntas o separada por empresa; se copia como texto o se baja en Word.
 - **Etiquetas (Word):** una por vianda, con nombre, empresa, "F. Elab." y el plato con su guarnición. A4, 2 columnas, Calibri 16, como el modelo que ya usa Tasty. Se elige la fecha de elaboración.
 - **Hoja de reparto:** una hoja por empresa con dirección, horario, cantidades y la lista de viandas con casilla para tildar. Se imprime desde el navegador.
 - **Exportar Excel:** pedidos de un rango (hojas "Consolidado por día", "Por persona" y "Por día") o CSV con `;` para Excel en español. El admin de empresa exporta solo los de su empresa.
@@ -62,7 +63,7 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 | Tasty: menú | `GET /api/menu/semanas/{fecha}`, `PUT /api/menu/semanas/{fecha}/fijos`, `PUT /api/menu/dias/{fecha}/especiales`, `GET /api/menu/dias/{fecha}` |
 | Tasty: entregas | `POST/GET /api/empresas/{id}/fechas`, `GET/PATCH/DELETE /api/fechas/{id}`, `POST /api/fechas/{id}/entregar` |
 | Tasty: pedidos | `PUT /api/fechas/{id}/pedidos/{empleado_id}`, `POST /api/pedidos/{id}/cancelar`, `POST /api/pedidos/{id}/entregar` |
-| Tasty: salidas | `GET /api/salidas/etiquetas?fecha=&empresa_id=&elaboracion=`, `GET /api/salidas/reparto?fecha=` |
+| Tasty: salidas | `GET /api/salidas/comanda?fecha=&empresa_id=&por_empresa=` (y `comanda.docx`), `GET /api/salidas/etiquetas?fecha=&empresa_id=&elaboracion=`, `GET /api/salidas/reparto?fecha=` |
 | Tasty y admin (su empresa) | `GET /api/salidas/pedidos.xlsx?desde=&hasta=&empresa_id=&incluir_cancelados=`, `GET /api/salidas/pedidos.csv?...` |
 | Tasty: copias de seguridad | `GET /api/backups` (estado), `POST /api/backups` (copia ahora), `GET /api/backups/descargar` |
 | Público (links) | `GET/POST /api/invitacion/{token}`, `POST /api/acceso/{token}` |
