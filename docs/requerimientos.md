@@ -58,7 +58,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 ## 5. Reglas de negocio
 
 - RN-01. El cierre de cada día es a las **17:00 del día anterior** a la entrega. Si ese día es fin de semana o feriado, el cierre se corre al **día hábil anterior a las 17:00**. Ejemplos: martes cierra el lunes 17:00; miércoles, el martes 17:00; jueves, el miércoles 17:00; viernes, el jueves 17:00; lunes cierra el viernes anterior a las 17:00. La hora y los días de anticipación son configurables (`TASTY_CIERRE_HORA`, `TASTY_CIERRE_DIAS_ANTES`); al arrancar, la app recalcula con la regla vigente el cierre de las fechas futuras que no tienen cierre manual. Hasta diciembre de 2026 la regla era dos días antes.
-- RN-09. Los feriados los carga Tasty en una tabla de feriados (sembrada una vez por año). No se puede abrir una fecha de entrega en feriado y los cierres se calculan según RN-01. Tasty puede ajustar a mano el cierre de una fecha puntual.
+- RN-09. Los feriados los carga Tasty en una tabla de feriados (sembrada una vez por año). No se puede abrir una fecha de entrega en feriado y los cierres se calculan según RN-01. Tasty puede ajustar a mano el cierre de una fecha puntual, para una o varias empresas, con "Cambiar cierre" en Pedidos, y volver al automático.
 - RN-02. Un empleado tiene como máximo un pedido activo por fecha de entrega.
 - RN-03. Solo se pide sobre fechas abiertas por Tasty para la empresa del empleado.
 - RN-04. Solo se pueden elegir los platos del menú de ese día (especiales del día y fijos de la semana, disponibles) y guarniciones activas. No se puede sacar del menú un plato que ya tiene pedidos activos ese día.

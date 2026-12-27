@@ -273,8 +273,11 @@ async function vistaPedidos() {
       ? `Entregas en ${entregas.map((e) => e.empresa).join(", ")}`
       : "No hay entregas este día.";
   }
-  const cierre = entregas[0]?.cierre_at;
-  const estadoCierre = `${cierre ? `${esc(textoCierre(cierre))}. ` : ""}<b>${activos.length} ${activos.length === 1 ? "vianda" : "viandas"}</b>`;
+  const mismoCierre = new Set(entregas.map((e) => e.cierre_at)).size === 1;
+  const textoCierres = mismoCierre
+    ? `${textoCierre(entregas[0].cierre_at)}. `
+    : entregas.map((e) => `${e.empresa}: ${textoCierre(e.cierre_at).toLowerCase()}. `).join("");
+  const estadoCierre = `${esc(textoCierres)}<b>${activos.length} ${activos.length === 1 ? "vianda" : "viandas"}</b>`;
 
   const filasConsolidado = consolidar(activos).map((f) => `
     <tr><td>${esc(f.plato)}</td><td class="n">${f.total}</td></tr>
@@ -307,6 +310,7 @@ async function vistaPedidos() {
     <div class="acciones">
       ${esTasty() && confirmados ? '<button class="btn btn-marca btn-chico" id="entregar-todo">Marcar todo entregado</button>' : ""}
       ${esTasty() && entregas.length ? '<button class="btn btn-suave btn-chico" id="cargar-pedido">Cargar un pedido</button>' : ""}
+      ${esTasty() && entregas.length ? '<button class="btn btn-suave btn-chico" id="cambiar-cierre">Cambiar cierre</button>' : ""}
       ${esTasty() && activos.length ? `<button class="btn btn-suave btn-chico" id="comanda">Comanda</button>
         <button class="btn btn-suave btn-chico" id="etiquetas">Etiquetas (Word)</button>
         <a class="btn btn-suave btn-chico" href="#reparto">Hoja de reparto</a>` : ""}
@@ -347,6 +351,7 @@ async function vistaPedidos() {
       "Viandas marcadas como entregadas.");
   });
   $("#cargar-pedido")?.addEventListener("click", () => formularioPedido({ fecha, entregas, pedidos }));
+  $("#cambiar-cierre")?.addEventListener("click", () => formularioCierre({ fecha, entregas, automatico: dia.cierre }));
   $("#comanda")?.addEventListener("click", () => formularioComanda(fecha));
   $("#etiquetas")?.addEventListener("click", () => formularioEtiquetas(fecha, activos.length));
   $("#exportar").addEventListener("click", () => formularioExportar(fecha));
@@ -362,6 +367,48 @@ async function vistaPedidos() {
   }));
   $$("[data-cambiar]").forEach((b) => b.addEventListener("click", () =>
     formularioPedido({ fecha, entregas, pedidos, pedido: porId[b.dataset.cambiar] })));
+}
+
+/** Mueve hasta cuándo se puede pedir para un día puntual, o lo devuelve a la regla de siempre. */
+function formularioCierre({ fecha, entregas, automatico }) {
+  // Llega en hora de Argentina: "2026-12-28T09:30:00-03:00".
+  const actual = entregas[0].cierre_at;
+  const varias = entregas.length > 1;
+  const cuerpo = abrirModal(`Cierre del ${fechaCorta(fecha)}`, `
+    <form class="form-modal" id="form-cierre">
+      <p class="det">Hasta cuándo pueden pedir los empleados para este día. Los demás días no cambian.</p>
+      ${varias ? `<fieldset class="grupo"><legend>Empresas</legend>${entregas.map((e) => `
+        <label class="check"><input type="checkbox" name="ci-entrega" value="${e.fecha_entrega_id}" checked>
+          ${esc(e.empresa)} <span class="det">(${esc(textoCierre(e.cierre_at).toLowerCase())})</span></label>`).join("")}</fieldset>` : ""}
+      <div class="dos">
+        <div class="campo"><label for="ci-dia">Día</label><input id="ci-dia" type="date" value="${actual.slice(0, 10)}" max="${fecha}" required></div>
+        <div class="campo"><label for="ci-hora">Hora</label><input id="ci-hora" type="time" value="${actual.slice(11, 16)}" required></div>
+      </div>
+      <div class="ficha-botones">
+        <button class="btn btn-marca btn-chico" type="submit">Guardar cierre</button>
+        ${entregas.some((e) => e.cierre_manual) ? '<button class="btn btn-suave btn-chico" id="ci-automatico" type="button">Volver al de siempre</button>' : ""}
+      </div>
+      <p class="det">El de siempre para este día: ${esc(cierreCorto(automatico))}.</p>
+    </form>`);
+
+  const guardar = async (cierre, mensaje) => {
+    const ids = varias
+      ? $$("input[name=ci-entrega]:checked", cuerpo).map((c) => c.value)
+      : [entregas[0].fecha_entrega_id];
+    if (!ids.length) return avisar("Elegí al menos una empresa.");
+    const ok = await hacer(() => Promise.all(ids.map((id) =>
+      pedir(`/api/fechas/${id}`, { metodo: "PATCH", cuerpo: { cierre_manual: cierre } }))), mensaje);
+    if (ok) cerrarModal();
+  };
+  $("#form-cierre", cuerpo).addEventListener("submit", (e) => {
+    e.preventDefault();
+    // Sin zona horaria: el servidor lo toma como hora de Argentina.
+    const cierre = `${$("#ci-dia", cuerpo).value}T${$("#ci-hora", cuerpo).value}:00`;
+    if (yaPaso(`${cierre}-03:00`) && !window.confirm("Esa hora ya pasó: los empleados no van a poder pedir. ¿Guardar igual?")) return;
+    guardar(cierre, `Cambiaste el cierre del ${fechaCorta(fecha)}.`);
+  });
+  $("#ci-automatico", cuerpo)?.addEventListener("click", () =>
+    guardar(null, `El ${fechaCorta(fecha)} vuelve al cierre de siempre.`));
 }
 
 /** Carga o cambia el pedido de un empleado (Tasty puede hacerlo aunque el día esté cerrado). */
@@ -596,7 +643,7 @@ async function vistaMenu() {
     const cerrado = yaPaso(entrega?.cierre_at ?? d.cierre);
     const texto = entrega ? `${entrega.pedidos} ${entrega.pedidos === 1 ? "pedido" : "pedidos"}` : "Sin entrega";
     return `<td><label class="toggle${cerrado ? " cerrado" : ""}"><input type="checkbox" data-empresa="${e.id}" data-fecha="${d.fecha}"
-      ${entrega ? `data-entrega="${entrega.fecha_entrega_id}" checked` : ""}><span>${texto}</span></label></td>`;
+      ${entrega ? `data-entrega="${entrega.fecha_entrega_id}" checked` : ""}><span>${texto}</span></label>${entrega?.cierre_manual ? `<span class="nota-celda">Cierre: ${esc(cierreCorto(entrega.cierre_at))}</span>` : ""}</td>`;
   }).join("")}</tr>`).join("");
 
   vista.innerHTML = `
