@@ -17,6 +17,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     func,
+    true,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -116,6 +117,8 @@ class Plato(Base):
     # Aclaración corta que ve el empleado debajo del nombre.
     descripcion: Mapped[str | None] = mapped_column(String(300))
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # False en platos completos, como el pastel de papa: se piden sin guarnición (RF-11d).
+    lleva_guarnicion: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
     # Guarnición que se propone al pedir este plato; el empleado puede cambiarla.
     guarnicion_default_id: Mapped[int | None] = mapped_column(
         ForeignKey("guarnicion.id", name="fk_plato_guarnicion_default")

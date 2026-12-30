@@ -2,6 +2,8 @@
 
 from datetime import datetime
 
+import pytest
+
 from tests.conftest import token
 
 DESPUES_DEL_CIERRE_DEL_MIERCOLES = datetime(2026, 12, 15, 20, 0)  # martes 17:00 ART
@@ -179,6 +181,218 @@ def test_un_minuto_antes_del_cierre_todavia_se_puede(client, base, reloj):
     fe = base.abrir("2026-12-16")
     reloj.ahora = datetime(2026, 12, 15, 19, 59)
     assert pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"]).status_code == 201
+
+
+# ---------------------------------------------------------------- platos y guarniciones pausados
+
+
+def pausar(client, que, id_):
+    campo = "activo" if que == "platos" else "activa"
+    assert client.patch(f"/api/{que}/{id_}", json={campo: False}).status_code == 200
+
+
+@pytest.fixture(params=["empleado", "tasty"])
+def guardar(request, client, base):
+    """Guarda el pedido de Ana por cada uno de los dos caminos."""
+
+    def _guardar(fecha_id, **cuerpo):
+        if request.param == "empleado":
+            return pedir(client, base.ana, fecha_id, **cuerpo)
+        return client.put(f"/api/fechas/{fecha_id}/pedidos/{base.ana['id']}", json=cuerpo)
+
+    return _guardar
+
+
+def test_conserva_su_plato_pausado_y_cambia_lo_demas(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    pedido = guardar(fe["id"], plato_id=base.tarta["id"]).json()
+    pausar(client, "platos", base.tarta["id"])
+
+    r = guardar(
+        fe["id"],
+        plato_id=base.tarta["id"],
+        guarnicion_id=base.ensalada["id"],
+        comentario="Sin sal",
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["id"] == pedido["id"]
+    assert (r.json()["plato"], r.json()["guarnicion"], r.json()["comentario"]) == (
+        "Tarta de verdura",
+        "Ensalada",
+        "Sin sal",
+    )
+
+
+def test_conserva_su_guarnicion_pausada_y_cambia_lo_demas(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    arroz = base.arroz["id"]
+    guardar(fe["id"], plato_id=base.milanesa["id"], guarnicion_id=arroz)
+    pausar(client, "guarniciones", arroz)
+
+    r = guardar(fe["id"], plato_id=base.milanesa["id"], guarnicion_id=arroz, comentario="Sin sal")
+    assert r.status_code == 200, r.text
+    assert (r.json()["guarnicion"], r.json()["comentario"]) == ("Arroz", "Sin sal")
+    # También si cambia de plato.
+    r = guardar(fe["id"], plato_id=base.tarta["id"], guarnicion_id=arroz)
+    assert r.status_code == 200, r.text
+    assert (r.json()["plato"], r.json()["guarnicion"]) == ("Tarta de verdura", "Arroz")
+
+
+def test_sin_indicar_guarnicion_no_se_usa_la_del_plato_si_esta_pausada(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    guardar(fe["id"], plato_id=base.milanesa["id"])
+    pausar(client, "guarniciones", base.pure["id"])
+    r = guardar(fe["id"], plato_id=base.milanesa["id"])
+    assert r.status_code == 200
+    assert r.json()["guarnicion"] is None
+
+
+def test_no_se_elige_un_pausado_que_no_es_el_del_pedido(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    # El pedido de otra persona no habilita nada.
+    pedir(client, base.beto, fe["id"], plato_id=base.tarta["id"], guarnicion_id=base.arroz["id"])
+    pausar(client, "platos", base.tarta["id"])
+    pausar(client, "guarniciones", base.arroz["id"])
+    assert guardar(fe["id"], plato_id=base.tarta["id"]).status_code == 422
+    milanesa = base.milanesa["id"]
+    assert guardar(fe["id"], plato_id=milanesa).status_code == 201
+    assert guardar(fe["id"], plato_id=base.tarta["id"]).status_code == 422
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=base.arroz["id"])
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("soltar", ["cancelar", "cambiar"])
+def test_no_se_vuelve_a_pedir_un_pausado_que_se_dejo(client, base, guardar, soltar):
+    fe = base.abrir("2026-12-15")
+    tarta, arroz = base.tarta["id"], base.arroz["id"]
+    pedido = guardar(fe["id"], plato_id=tarta, guarnicion_id=arroz).json()
+    pausar(client, "platos", tarta)
+    pausar(client, "guarniciones", arroz)
+    if soltar == "cancelar":
+        assert client.post(f"/api/pedidos/{pedido['id']}/cancelar").status_code == 200
+    else:
+        r = guardar(fe["id"], plato_id=base.milanesa["id"], guarnicion_id=None)
+        assert r.status_code == 200
+
+    assert guardar(fe["id"], plato_id=tarta, guarnicion_id=None).status_code == 422
+    r = guardar(fe["id"], plato_id=base.milanesa["id"], guarnicion_id=arroz)
+    assert r.status_code == 422
+
+
+def test_el_pedido_de_un_dia_no_habilita_el_pausado_en_otro(client, base, guardar):
+    martes, miercoles = base.abrir("2026-12-15"), base.abrir("2026-12-16")
+    guardar(martes["id"], plato_id=base.tarta["id"])
+    pausar(client, "platos", base.tarta["id"])
+    assert guardar(miercoles["id"], plato_id=base.tarta["id"]).status_code == 422
+
+
+def test_con_plato_pausado_el_cierre_vale_solo_para_el_empleado(client, base, reloj):
+    fe = base.abrir("2026-12-16")
+    pedir(client, base.ana, fe["id"], plato_id=base.tarta["id"])
+    pausar(client, "platos", base.tarta["id"])
+    reloj.ahora = DESPUES_DEL_CIERRE_DEL_MIERCOLES
+    cuerpo = {"plato_id": base.tarta["id"], "comentario": "Sin sal"}
+    r = pedir(client, base.ana, fe["id"], **cuerpo)
+    assert r.status_code == 422
+    assert "WhatsApp" in r.json()["detail"]
+    r = client.put(f"/api/fechas/{fe['id']}/pedidos/{base.ana['id']}", json=cuerpo)
+    assert r.status_code == 200, r.text
+
+
+# ---------------------------------------------------------------- platos que no llevan guarnición
+
+
+def marcar_sin_guarnicion(client, plato):
+    r = client.patch(f"/api/platos/{plato['id']}", json={"lleva_guarnicion": False})
+    assert r.status_code == 200, r.text
+
+
+def test_plato_que_no_lleva_guarnicion_se_pide_solo(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    milanesa = base.milanesa["id"]
+    marcar_sin_guarnicion(client, base.milanesa)
+
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=base.ensalada["id"])
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Ese plato no lleva guarnición"
+
+    r = guardar(fe["id"], plato_id=milanesa)
+    assert r.status_code == 201, r.text
+    assert (r.json()["guarnicion_id"], r.json()["lleva_guarnicion"]) == (None, False)
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=None, comentario="Sin sal")
+    assert r.status_code == 200, r.text
+    assert (r.json()["guarnicion_id"], r.json()["comentario"]) == (None, "Sin sal")
+    # Ya con pedido, tampoco se le puede sumar una.
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=base.ensalada["id"])
+    assert r.status_code == 422
+
+
+@pytest.mark.parametrize("pausada", [False, True])
+def test_conserva_la_guarnicion_si_el_plato_se_marco_despues(client, base, guardar, pausada):
+    fe = base.abrir("2026-12-15")
+    milanesa, arroz = base.milanesa["id"], base.arroz["id"]
+    guardar(fe["id"], plato_id=milanesa, guarnicion_id=arroz)
+    marcar_sin_guarnicion(client, base.milanesa)
+    if pausada:
+        pausar(client, "guarniciones", arroz)
+
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=arroz, comentario="Sin sal")
+    assert r.status_code == 200, r.text
+    assert (r.json()["guarnicion"], r.json()["comentario"]) == ("Arroz", "Sin sal")
+    assert r.json()["lleva_guarnicion"] is False
+    # Otra guarnición no; y si la suelta, no la recupera.
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=base.ensalada["id"])
+    assert r.status_code == 422
+    assert guardar(fe["id"], plato_id=milanesa).json()["guarnicion"] is None
+    r = guardar(fe["id"], plato_id=milanesa, guarnicion_id=arroz)
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Ese plato no lleva guarnición"
+
+
+def test_no_arrastra_la_guarnicion_a_un_plato_que_no_la_lleva(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    arroz = base.arroz["id"]
+    guardar(fe["id"], plato_id=base.tarta["id"], guarnicion_id=arroz)
+    marcar_sin_guarnicion(client, base.milanesa)
+
+    r = guardar(fe["id"], plato_id=base.milanesa["id"], guarnicion_id=arroz)
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Ese plato no lleva guarnición"
+    r = guardar(fe["id"], plato_id=base.milanesa["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["guarnicion"] is None
+
+
+def test_un_pedido_cancelado_no_habilita_la_guarnicion(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    cuerpo = {"plato_id": base.tarta["id"], "guarnicion_id": base.arroz["id"]}
+    pedido = guardar(fe["id"], **cuerpo).json()
+    marcar_sin_guarnicion(client, base.tarta)
+    client.post(f"/api/pedidos/{pedido['id']}/cancelar")
+    assert guardar(fe["id"], **cuerpo).status_code == 422
+
+
+def test_marcar_el_plato_no_cambia_los_pedidos_hechos(client, base, guardar):
+    fe = base.abrir("2026-12-15")
+    pedido = guardar(fe["id"], plato_id=base.milanesa["id"]).json()
+    assert (pedido["guarnicion"], pedido["lleva_guarnicion"]) == ("Puré de calabaza", True)
+    marcar_sin_guarnicion(client, base.milanesa)
+    esperado = pedido | {"lleva_guarnicion": False}
+    assert client.get("/api/pedidos").json() == [esperado]
+
+    # La semana del empleado trae el dato aunque el plato pausado ya no esté en el menú.
+    pausar(client, "platos", base.milanesa["id"])
+    dias = client.get("/api/mi/semana?dia=2026-12-15", headers=token(base.ana)).json()["dias"]
+    assert dias[1]["pedido"] == esperado
+    assert base.milanesa["id"] not in [p["id"] for p in dias[1]["menu"]["fijos"]]
+
+
+def test_el_menu_indica_que_plato_no_lleva_guarnicion(client, base):
+    base.abrir("2026-12-15")
+    marcar_sin_guarnicion(client, base.milanesa)
+    dias = client.get("/api/mi/semana?dia=2026-12-15", headers=token(base.ana)).json()["dias"]
+    fijos = {p["nombre"]: p["lleva_guarnicion"] for p in dias[1]["menu"]["fijos"]}
+    assert fijos == {"Milanesa napolitana": False, "Tarta de verdura": True}
 
 
 # ---------------------------------------------------------------- Tasty

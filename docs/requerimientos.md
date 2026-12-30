@@ -31,7 +31,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RF-06. El admin de empresa y Tasty pueden agregar empleados (cada uno recibe su link personal) y darlos de baja.
 
 **Menú y fechas de entrega**
-- RF-07. Tasty mantiene desde el panel un catálogo de platos (nombre, descripción corta, tipo, proteína, guarnición por defecto, disponible o pausado) y de guarniciones (activas o pausadas).
+- RF-07. Tasty mantiene desde el panel un catálogo de platos (nombre, descripción corta, tipo, proteína, si lleva guarnición, guarnición por defecto, disponible o pausado) y de guarniciones (activas o pausadas).
 - RF-08. Hay **un solo menú para todas las empresas**, armado por semana: **fijos de la semana** (se pueden pedir de lunes a viernes) y **especiales de cada día** (se suman a los fijos solo esa fecha). Una semana nueva arranca con los fijos de la última semana armada.
 - RF-08b. Todas las guarniciones activas se ofrecen todos los días.
 - RF-09. Tasty define qué días recibe entrega cada empresa (una tabla empresas × días de la semana). Una entrega sin pedidos se puede quitar.
@@ -41,6 +41,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RF-11. Una vianda por empleado por día.
 - RF-11c. El pedido puede llevar una **aclaración para la cocina** opcional (por ejemplo "sin aceto"), de hasta 200 caracteres. Se imprime en la etiqueta y sale en el panel, la hoja de reparto y el Excel. Tasty también la puede cargar o cambiar.
 - RF-11b. Cada plato puede tener una **guarnición por defecto**, que se propone al pedirlo y siempre se ofrece en el menú del día. El empleado puede cambiarla por otra del menú o pedir sin guarnición.
+- RF-11d. Tasty puede marcar que un plato **no lleva guarnición** (por ejemplo, pastel de papa). Al pedirlo no se ofrecen guarniciones y la API no las acepta. Un plato así no tiene guarnición por defecto. Si ya había pedidos con guarnición, se respetan. En la comanda y las etiquetas sale solo el plato; en el Excel y el CSV, "No lleva". Un pedido anterior que conserva su guarnición la sigue mostrando, y en ese caso la comanda cuenta los demás como "Solo el plato".
 - RF-12. El empleado puede modificar o cancelar su pedido de un día hasta el cierre.
 - RF-13. Pasado el cierre, el empleado solo ve su pedido; los cambios los pide a Tasty por WhatsApp.
 - RF-13b. Tasty puede abrir entregas en días que ya pasaron y cargarles pedidos, para completar el mes (el menú de esa semana tiene que estar cargado).
@@ -61,7 +62,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - RN-09. Los feriados los carga Tasty en una tabla de feriados (sembrada una vez por año). No se puede abrir una fecha de entrega en feriado y los cierres se calculan según RN-01. Tasty puede ajustar a mano el cierre de una fecha puntual, para una o varias empresas, con "Cambiar cierre" en Pedidos, y volver al automático.
 - RN-02. Un empleado tiene como máximo un pedido activo por fecha de entrega.
 - RN-03. Solo se pide sobre fechas abiertas por Tasty para la empresa del empleado.
-- RN-04. Solo se pueden elegir los platos del menú de ese día (especiales del día y fijos de la semana, disponibles) y guarniciones activas. No se puede sacar del menú un plato que ya tiene pedidos activos ese día.
+- RN-04. Solo se pueden elegir los platos del menú de ese día (especiales del día y fijos de la semana, disponibles) y guarniciones activas; ninguna si el plato no lleva (RF-11d). No se puede sacar del menú un plato que ya tiene pedidos activos ese día. Pausar un plato o una guarnición deja de ofrecerlos, pero **respeta los pedidos ya hechos**: ese pedido puede conservar su elección y cambiar lo demás, y no traba los cambios del menú. En pantalla, la guarnición pausada se conserva mientras se mantenga el plato; al cambiarlo se propone la del plato nuevo. Un plato pausado puede quedar en el menú donde ya estaba (sin ofrecerse, hasta reactivarlo), pero no sumarse a otro.
 - RN-05. Cancelar no borra el pedido: pasa a estado Cancelado y queda en el historial.
 - RN-06. Un empleado dado de baja no puede crear ni modificar pedidos, pero sus pedidos anteriores se conservan.
 - RN-07. Un admin de empresa solo ve datos de su empresa.
@@ -93,7 +94,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 - `empresa` (id, nombre, direccion, horario_entrega, token_invitacion, activa)
 - `usuario_interno` (id, usuario, password_hash, rol: `tasty` | `admin_empresa`, empresa_id nullable)
 - `empleado` (id, empresa_id, nombre, token_acceso, activo)
-- `plato` (id, nombre, tipo, proteina, descripcion, guarnicion_default_id nullable, activo)
+- `plato` (id, nombre, tipo, proteina, descripcion, lleva_guarnicion, guarnicion_default_id nullable, activo)
 - `guarnicion` (id, nombre, tipo, activa)
 - `fecha_entrega` (id, empresa_id, fecha, hora_entrega, cierre_at, cierre_manual): si `cierre_manual` es falso, el cierre se recalcula al cargar o quitar feriados
 - `feriado` (fecha, descripcion)

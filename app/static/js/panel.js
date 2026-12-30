@@ -226,14 +226,22 @@ const linkPersonal = (empleado) => `${location.origin}/acceso/${empleado.token_a
 // PEDIDOS DEL DÍA
 // =====================================================================
 
+/** La guarnición de un pedido para mostrar; vacío si no tiene y el plato no lleva. */
+const textoGuarni = (p) => p.guarnicion ?? (p.lleva_guarnicion ? "Sin guarnición" : "");
+
 function consolidar(activos) {
   const porPlato = new Map();
   for (const p of activos) {
     const fila = porPlato.get(p.plato) ?? { plato: p.plato, total: 0, guarniciones: new Map() };
     fila.total += 1;
-    const g = p.guarnicion ?? "Sin guarnición";
-    fila.guarniciones.set(g, (fila.guarniciones.get(g) ?? 0) + 1);
+    const g = textoGuarni(p);
+    if (g) fila.guarniciones.set(g, (fila.guarniciones.get(g) ?? 0) + 1);
     porPlato.set(p.plato, fila);
+  }
+  // Un plato que no lleva guarnición con algún pedido viejo que la conserva: igual que en la comanda.
+  for (const { total, guarniciones } of porPlato.values()) {
+    const conDetalle = [...guarniciones.values()].reduce((a, b) => a + b, 0);
+    if (conDetalle && conDetalle < total) guarniciones.set("Solo el plato", total - conDetalle);
   }
   return [...porPlato.values()].sort((a, b) => b.total - a.total || a.plato.localeCompare(b.plato));
 }
@@ -281,13 +289,13 @@ async function vistaPedidos() {
 
   const filasConsolidado = consolidar(activos).map((f) => `
     <tr><td>${esc(f.plato)}</td><td class="n">${f.total}</td></tr>
-    <tr class="sub"><td>${esc([...f.guarniciones].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", "))}</td><td></td></tr>`).join("");
+    ${f.guarniciones.size ? `<tr class="sub"><td>${esc([...f.guarniciones].sort((a, b) => b[1] - a[1]).map(([g, n]) => `${g} ${n}`).join(", "))}</td><td></td></tr>` : ""}`).join("");
 
   const mostrarEmpresa = !estado.empresaId;
   const filasPedidos = pedidos.map((p) => `
     <tr>
       <td>${esc(p.empleado)}${mostrarEmpresa ? `<span class="guarni-celda">${esc(nombreEmpresa[p.empresa_id] ?? "")}</span>` : ""}</td>
-      <td>${esc(p.plato)}<span class="guarni-celda">${esc(p.guarnicion ?? "Sin guarnición")}</span>${p.comentario ? `<span class="nota-celda">Nota: ${esc(p.comentario)}</span>` : ""}</td>
+      <td>${esc(p.plato)}${textoGuarni(p) ? `<span class="guarni-celda">${esc(textoGuarni(p))}</span>` : ""}${p.comentario ? `<span class="nota-celda">Nota: ${esc(p.comentario)}</span>` : ""}</td>
       <td><span class="chip ${p.estado}">${cap(p.estado)}</span>${p.creado_por === "tasty" ? '<span class="chip tasty" title="Cargado por Tasty">Tasty</span>' : ""}</td>
       <td>${esTasty() && p.estado === "confirmado" ? `<div class="acciones-fila">
         <button class="link" data-cambiar="${p.id}">Cambiar</button>
@@ -425,7 +433,28 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
       `<option value="${x.id}" data-fe="${x.entrega.fecha_entrega_id}">${esc(x.nombre)}${entregas.length > 1 ? ` (${esc(x.entrega.empresa)})` : ""}</option>`).join("");
   }
   const platos = [...menu.especiales, ...menu.fijos];
-  if (!platos.length) return avisar("Ese día no tiene platos en el menú.");
+  // Lo que ya pidió esta persona y Tasty pausó después: no viene en el menú, pero se puede conservar.
+  const platoPausado = pedido && !platos.some((p) => p.id === pedido.plato_id)
+    ? [{ id: pedido.plato_id, nombre: pedido.plato, lleva_guarnicion: pedido.lleva_guarnicion }] : [];
+  const llevaGuarni = (platoId) =>
+    [...platoPausado, ...platos].find((p) => String(p.id) === String(platoId))?.lleva_guarnicion ?? true;
+  // La guarnición que ya pidió y no se ofrece más: la pausaron, o su plato ya no lleva.
+  const guarniPausada = pedido?.guarnicion_id
+    && !(llevaGuarni(pedido.plato_id) && menu.guarniciones.some((g) => g.id === pedido.guarnicion_id))
+    ? [[pedido.guarnicion_id, `${pedido.guarnicion} (la que ya pidió, no se ofrece más)`]] : [];
+  if (!platos.length && !platoPausado.length) return avisar("Ese día no tiene platos en el menú.");
+  // La guarnición que no se ofrece más solo aparece con el plato que ya había pedido.
+  const pintarGuarni = (raiz, platoId, elegida) => {
+    const lleva = llevaGuarni(platoId);
+    const conservable = String(platoId) === String(pedido?.plato_id) ? guarniPausada : [];
+    const sinOpciones = !lleva && !conservable.length;
+    const select = $("#fp-guarni", raiz);
+    select.innerHTML = opcionesSelect([
+      ...conservable,
+      ...(lleva ? menu.guarniciones.map((g) => [g.id, g.nombre]) : []),
+    ], elegida, { vacio: sinOpciones ? "No lleva guarnición" : "Sin guarnición" });
+    select.disabled = sinOpciones;
+  };
   const grupoPlatos = (titulo, lista) => (lista.length
     ? `<optgroup label="${titulo}">${opcionesSelect(lista.map((p) => [p.id, p.nombre]), pedido?.plato_id)}</optgroup>` : "");
 
@@ -433,17 +462,20 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
     <form class="form-modal" id="form-pedido">
       ${pedido ? "" : `<div class="campo"><label for="fp-empleado">Empleado</label><select id="fp-empleado">${opcionesEmpleado}</select></div>`}
       <div class="campo"><label for="fp-plato">Plato</label>
-        <select id="fp-plato">${pedido ? "" : '<option value="">Elegí un plato</option>'}${grupoPlatos("Especiales del día", menu.especiales)}${grupoPlatos("Fijos de la semana", menu.fijos)}</select></div>
+        <select id="fp-plato">${pedido ? "" : '<option value="">Elegí un plato</option>'}${grupoPlatos("Lo que ya pidió (no se ofrece más)", platoPausado)}${grupoPlatos("Especiales del día", menu.especiales)}${grupoPlatos("Fijos de la semana", menu.fijos)}</select></div>
       <div class="campo"><label for="fp-guarni">Guarnición</label>
-        <select id="fp-guarni">${opcionesSelect(menu.guarniciones.map((g) => [g.id, g.nombre]), pedido?.guarnicion_id, { vacio: "Sin guarnición" })}</select></div>
+        <select id="fp-guarni"></select></div>
       <div class="campo"><label for="fp-comentario">Aclaración para la cocina</label>
         <input id="fp-comentario" maxlength="200" placeholder="Opcional. Por ejemplo: sin aceto" value="${esc(pedido?.comentario ?? "")}"></div>
       <div class="ficha-botones"><button class="btn btn-marca btn-chico" type="submit">${pedido ? "Guardar cambios" : "Cargar pedido"}</button></div>
     </form>`);
+  pintarGuarni(cuerpo, pedido?.plato_id, pedido?.guarnicion_id);
   $("#fp-plato", cuerpo).addEventListener("change", (e) => {
     const p = platos.find((x) => String(x.id) === e.target.value);
     const def = menu.guarniciones.some((g) => g.id === p?.guarnicion_default_id) ? p.guarnicion_default_id : "";
-    $("#fp-guarni", cuerpo).value = String(def);
+    // Si vuelve a lo que ya había pedido y algo está pausado, se propone la guarnición del pedido.
+    const conservar = String(pedido?.plato_id) === e.target.value && (platoPausado.length || guarniPausada.length);
+    pintarGuarni(cuerpo, e.target.value, conservar ? pedido.guarnicion_id : def);
   });
   $("#form-pedido", cuerpo).addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -615,11 +647,16 @@ function lunesPorDefecto() {
 }
 
 function chipPlato(p, { quitar } = {}) {
-  return `<li class="chip-plato"><span>${esc(p.nombre)} ${p.tipo ? `<span class="tipo">${esc(p.tipo)}</span>` : ""}</span>
+  return `<li class="chip-plato"><span>${esc(p.nombre)} ${p.tipo ? `<span class="tipo">${esc(p.tipo)}</span>` : ""}${p.activo ? "" : ' <span class="tipo">Pausado</span>'}</span>
     ${quitar ? `<button type="button" data-quitar="${p.id}" data-de="${quitar}" aria-label="Quitar ${esc(p.nombre)}">×</button>` : ""}</li>`;
 }
 
+// Los cambios de menú se guardan de a uno: cada uno manda la lista completa y tiene que partir de la
+// anterior. La vista espera a que terminen antes de volver a leer la semana.
+let turnoMenu = Promise.resolve();
+
 async function vistaMenu() {
+  await turnoMenu;
   estado.lunesMenu ??= lunesPorDefecto();
   const lunes = estado.lunesMenu;
   const [semana, empresas] = await Promise.all([pedir(`/api/menu/semanas/${lunes}`), traerEmpresas()]);
@@ -683,31 +720,32 @@ async function vistaMenu() {
   $("#semana-siguiente").addEventListener("click", () => irA(sumarDias(lunes, 7)));
   $("#semana-hoy").addEventListener("click", () => irA(lunesDe(hoyISO())));
 
-  const idsFijos = semana.fijos.map((p) => p.id);
-  const idsEspeciales = (fecha) => semana.dias.find((d) => d.fecha === fecha).especiales.map((p) => p.id);
-  const guardarFijos = (ids) => pedir(`/api/menu/semanas/${lunes}/fijos`, { metodo: "PUT", cuerpo: { plato_ids: ids } });
-  const guardarEspeciales = (fecha, ids) =>
-    pedir(`/api/menu/dias/${fecha}/especiales`, { metodo: "PUT", cuerpo: { plato_ids: ids } });
+  // Los platos de cada lista: "fijos" o una fecha (especiales).
+  const ids = { fijos: semana.fijos.map((p) => p.id) };
+  for (const d of semana.dias) ids[d.fecha] = d.especiales.map((p) => p.id);
+  const cambiarLista = (destino, armar) => {
+    const guardado = turnoMenu.then(async () => {
+      const nuevos = armar(ids[destino]);
+      const url = destino === "fijos" ? `/api/menu/semanas/${lunes}/fijos` : `/api/menu/dias/${destino}/especiales`;
+      await pedir(url, { metodo: "PUT", cuerpo: { plato_ids: nuevos } });
+      ids[destino] = nuevos;
+    });
+    turnoMenu = guardado.catch(() => {}); // si uno falla, los siguientes se guardan igual
+    return guardado;
+  };
 
   $$("[data-quitar]").forEach((b) => b.addEventListener("click", () => {
     const id = Number(b.dataset.quitar);
+    const destino = b.dataset.de;
     const nombre = b.getAttribute("aria-label").replace(/^Quitar /, "");
-    if (b.dataset.de === "fijos") {
-      hacer(() => guardarFijos(idsFijos.filter((x) => x !== id)), `Quitaste ${nombre} de los fijos.`);
-    } else {
-      const fecha = b.dataset.de;
-      hacer(() => guardarEspeciales(fecha, idsEspeciales(fecha).filter((x) => x !== id)),
-        `Quitaste ${nombre} del ${fechaCorta(fecha)}.`);
-    }
+    hacer(() => cambiarLista(destino, (lista) => lista.filter((x) => x !== id)),
+      destino === "fijos" ? `Quitaste ${nombre} de los fijos.` : `Quitaste ${nombre} del ${fechaCorta(destino)}.`);
   }));
 
   $$("[data-destino]").forEach((b) => b.addEventListener("click", () => {
     const destino = b.dataset.destino;
     const titulo = destino === "fijos" ? "Agregar a los fijos" : `Especial del ${fechaCorta(destino)}`;
-    buscadorDePlatos(titulo, destino === "fijos" ? idsFijos : idsEspeciales(destino), async (id) => {
-      if (destino === "fijos") await guardarFijos([...idsFijos, id]);
-      else await guardarEspeciales(destino, [...idsEspeciales(destino), id]);
-    });
+    buscadorDePlatos(titulo, ids[destino], (id) => cambiarLista(destino, (lista) => [...lista, id]));
   }));
 
   $$(".entregas input[type=checkbox]").forEach((c) => c.addEventListener("change", () => {
@@ -734,11 +772,13 @@ async function buscadorDePlatos(titulo, yaEstan, agregar) {
     <p class="buscador-pie">¿No está? <button class="link" id="crear-plato">Crear plato nuevo</button></p>`,
   { alCerrar: () => mostrarVista() });
   let huboCambios = false;
+  const resultados = $("#resultados", cuerpo);
 
   const pintar = () => {
+    if (!resultados.isConnected) return; // terminó un guardado y ya hay otra ventana abierta
     const t = normalizar($("#q", cuerpo).value.trim());
     const lista = platos.filter((p) => !t || normalizar(`${p.nombre} ${p.tipo ?? ""} ${p.proteina ?? ""}`).includes(t));
-    $("#resultados", cuerpo).innerHTML = lista.length
+    resultados.innerHTML = lista.length
       ? lista.map((p) => {
         const ya = elegidos.has(p.id);
         return `<li><button data-agregar="${p.id}" ${ya ? "disabled" : ""}><span>${esc(p.nombre)}</span>
@@ -752,7 +792,7 @@ async function buscadorDePlatos(titulo, yaEstan, agregar) {
         elegidos.add(id);
         huboCambios = true;
         pintar();
-        $("#q", cuerpo).focus();
+        if (resultados.isConnected) $("#q", cuerpo).focus();
       }
     }));
   };
@@ -818,7 +858,7 @@ async function vistaCatalogo() {
         .map((p) => `<tr class="${p.activo ? "" : "pausado"}">
           <td>${esc(p.nombre)}${p.descripcion ? `<span class="det">${esc(p.descripcion)}</span>` : ""}</td>
           <td>${esc(p.tipo ?? "")}</td><td>${esc(p.proteina ?? "")}</td>
-          <td>${esc(nombreGuarni[p.guarnicion_default_id] ?? "Ninguna")}</td>
+          <td>${p.lleva_guarnicion ? esc(nombreGuarni[p.guarnicion_default_id] ?? "Ninguna") : "No lleva"}</td>
           <td><span class="estado-plato">${p.activo ? "Disponible" : "Pausado"}</span></td>
           <td><button class="link" data-editar="${p.id}">Editar</button></td></tr>`).join("")
         || '<tr><td colspan="6" class="det">No hay platos que coincidan.</td></tr>';
@@ -837,7 +877,8 @@ async function vistaCatalogo() {
   const abrirFicha = (id, nombreSugerido = "") => {
     if (esPlatos) {
       const p = platos.find((x) => x.id === id) ?? {
-        nombre: nombreSugerido, descripcion: "", tipo: "Clásico", proteina: "", guarnicion_default_id: null, activo: true,
+        nombre: nombreSugerido, descripcion: "", tipo: "Clásico", proteina: "",
+        lleva_guarnicion: true, guarnicion_default_id: null, activo: true,
       };
       ficha.innerHTML = `
         <h2>${id ? "Editar plato" : "Plato nuevo"}</h2>
@@ -847,12 +888,21 @@ async function vistaCatalogo() {
           <div class="campo"><label for="p-tipo">Tipo</label><select id="p-tipo">${opcionesSelect(TIPOS.map((t) => [t, t]), p.tipo, { vacio: "Sin tipo" })}</select></div>
           <div class="campo"><label for="p-prot">Proteína</label><select id="p-prot">${opcionesSelect(PROTEINAS.map((t) => [t, t]), p.proteina, { vacio: "Sin indicar" })}</select></div>
         </div>
-        <div class="campo"><label for="p-guarni">Guarnición por defecto</label><select id="p-guarni">${opcionesSelect(guarniciones.filter((g) => g.activa || g.id === p.guarnicion_default_id).map((g) => [g.id, g.nombre]), p.guarnicion_default_id, { vacio: "Ninguna" })}</select></div>
+        <div class="campo"><label for="p-guarni">Guarnición por defecto</label><select id="p-guarni" ${p.lleva_guarnicion ? "" : "disabled"}>${opcionesSelect(guarniciones.filter((g) => g.activa || g.id === p.guarnicion_default_id).map((g) => [g.id, g.nombre]), p.guarnicion_default_id, { vacio: "Ninguna" })}</select></div>
+        <label class="check"><input type="checkbox" id="p-sin-guarni" aria-describedby="p-sin-guarni-ayuda" ${p.lleva_guarnicion ? "" : "checked"}> No lleva guarnición</label>
+        <small class="det" id="p-sin-guarni-ayuda">Por ejemplo, pastel de papa. Al pedirlo no se ofrecen guarniciones.</small>
         <label class="check"><input type="checkbox" id="p-activo" ${p.activo ? "checked" : ""}> Disponible para armar menús</label>
         <div class="ficha-botones">
           <button class="btn btn-marca btn-chico" type="submit">Guardar plato</button>
           <button class="btn btn-suave btn-chico" type="button" id="cerrar-ficha">Cancelar</button>
         </div>`;
+      let anterior = $("#p-guarni").value; // para reponerla si marcó la casilla sin querer
+      $("#p-sin-guarni").addEventListener("change", (e) => {
+        const defecto = $("#p-guarni");
+        if (e.target.checked) anterior = defecto.value;
+        defecto.value = e.target.checked ? "" : anterior;
+        defecto.disabled = e.target.checked;
+      });
     } else {
       const g = guarniciones.find((x) => x.id === id) ?? { nombre: "", activa: true };
       ficha.innerHTML = `
@@ -884,6 +934,7 @@ async function vistaCatalogo() {
         descripcion: $("#p-desc").value.trim() || null,
         tipo: $("#p-tipo").value || null,
         proteina: $("#p-prot").value || null,
+        lleva_guarnicion: !$("#p-sin-guarni").checked,
         guarnicion_default_id: $("#p-guarni").value ? Number($("#p-guarni").value) : null,
         activo: $("#p-activo").checked,
       };

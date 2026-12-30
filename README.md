@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/tobios134/tasty-pedidos/actions/workflows/ci.yml/badge.svg)](https://github.com/tobios134/tasty-pedidos/actions/workflows/ci.yml)
 
-Portal para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda de lunes a viernes, y para que el equipo de Tasty consulte, consolide y exporte los pedidos. Los requerimientos están en [docs/requerimientos.md](docs/requerimientos.md).
+Portal para que los empleados de las empresas clientas de Tasty Lunch carguen su vianda de lunes a viernes, y para que el equipo de Tasty consulte, consolide y exporte los pedidos. Los requerimientos están en [docs/requerimientos.md](docs/requerimientos.md) y la documentación técnica empieza en [docs/arquitectura.md](docs/arquitectura.md).
 
 **Estado:** Etapas 1 a 6 completas (base, núcleo, acceso, frontend, salidas, y despliegue con backups). La puesta en marcha en Fly.io con copias en Cloudflare R2 está en [docs/despliegue.md](docs/despliegue.md).
 
@@ -57,8 +57,8 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 |---|---|
 | Todos | `POST /api/auth/login`, `GET /api/auth/yo`, `POST /api/auth/cambiar-password` |
 | Tasty: usuarios | `POST/GET /api/usuarios`, `PATCH /api/usuarios/{id}` (baja o restablecer contraseña) |
-| Tasty: empresas | `POST/GET /api/empresas`, `PATCH /api/empresas/{id}`, `POST /api/empresas/{id}/empleados` |
-| Tasty y admin de esa empresa | `GET /api/empresas/{id}`, `POST /api/empresas/{id}/regenerar-token`, `GET /api/empresas/{id}/empleados`, `PATCH /api/empleados/{id}`, `POST /api/empleados/{id}/regenerar-token`, `GET /api/pedidos` (el admin solo ve su empresa) |
+| Tasty: empresas | `POST/GET /api/empresas`, `PATCH /api/empresas/{id}` |
+| Tasty y admin de esa empresa | `GET /api/empresas/{id}`, `POST /api/empresas/{id}/regenerar-token`, `POST/GET /api/empresas/{id}/empleados`, `PATCH /api/empleados/{id}`, `POST /api/empleados/{id}/regenerar-token`, `GET /api/pedidos` (el admin solo ve su empresa) |
 | Tasty: catálogo y feriados | `POST/GET /api/platos`, `PATCH /api/platos/{id}`, `POST/GET /api/guarniciones`, `PATCH /api/guarniciones/{id}`, `POST/GET /api/feriados`, `DELETE /api/feriados/{fecha}` |
 | Tasty: menú | `GET /api/menu/semanas/{fecha}`, `PUT /api/menu/semanas/{fecha}/fijos`, `PUT /api/menu/dias/{fecha}/especiales`, `GET /api/menu/dias/{fecha}` |
 | Tasty: entregas | `POST/GET /api/empresas/{id}/fechas`, `GET/PATCH/DELETE /api/fechas/{id}`, `POST /api/fechas/{id}/entregar` |
@@ -71,9 +71,10 @@ Con `TASTY_ENTORNO=desarrollo`, la documentación interactiva está en `/docs` (
 
 Reglas principales:
 - **Cierre:** 17:00 del día anterior a la entrega; si cae en fin de semana o feriado, pasa al día hábil anterior. Tasty puede fijarlo a mano por fecha ("Cambiar cierre" en Pedidos). Al arrancar, la app recalcula el cierre de las fechas futuras con la regla vigente (`python -m app.cli recalcular-cierres`).
+- **Platos que no llevan guarnición:** se marcan en el catálogo; al pedirlos no se ofrecen ni se aceptan guarniciones.
 - **Guarnición por defecto:** si el pedido no indica guarnición se usa la del plato; `"guarnicion_id": null` pide sin guarnición.
 - **Errores:** `401` (sin sesión), `403` (sin permiso), `404` (no existe), `409` (conflicto con el estado actual), `422` (regla de negocio), con el motivo en `detail`.
-- **Menú:** no se puede sacar del menú un plato que ya tiene pedidos activos ese día, ni quitar una entrega con pedidos.
+- **Menú:** no se puede sacar del menú un plato que se está ofreciendo y ya tiene pedidos activos ese día, ni quitar una entrega con pedidos.
 
 ## Stack
 

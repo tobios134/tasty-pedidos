@@ -295,6 +295,137 @@ def test_admin_exporta_solo_su_empresa(client, anonimo, base, dia):
     assert anonimo.get("/api/salidas/reparto?fecha=2026-12-16", headers=admin).status_code == 403
 
 
+# ---------------------------------------------------------------- platos que no llevan guarnición
+
+
+@pytest.fixture
+def pastel(client, base):
+    """`pedir` carga pedidos de la tarta para el 16; `no_lleva` la marca como RF-11d."""
+    entregas = {
+        base.empresa["id"]: base.abrir("2026-12-16"),
+        base.otra_empresa["id"]: base.abrir("2026-12-16", empresa=base.otra_empresa),
+    }
+
+    class Pastel:
+        def pedir(self, empleado, **cuerpo):
+            fe = entregas[empleado["empresa_id"]]
+            cuerpo = {"plato_id": base.tarta["id"]} | cuerpo
+            r = client.put(f"/api/mi/pedidos/{fe['id']}", json=cuerpo, headers=token(empleado))
+            assert r.status_code == 201, r.text
+
+        def no_lleva(self):
+            url = f"/api/platos/{base.tarta['id']}"
+            r = client.patch(url, json={"lleva_guarnicion": False})
+            assert r.status_code == 200, r.text
+
+    return Pastel()
+
+
+@pytest.fixture
+def mezcla(base, pastel):
+    """Ana pidió con ensalada antes de marcar el plato; Beto y Zoe, sin guarnición."""
+    pastel.pedir(base.ana, guarnicion_id=base.ensalada["id"], comentario="Sin aceto")
+    pastel.no_lleva()
+    pastel.pedir(base.beto, comentario="Sin sal")
+    pastel.pedir(base.zoe, comentario="Sin sal")
+
+
+def _comanda(client, extra=""):
+    r = client.get(f"/api/salidas/comanda?fecha=2026-12-16{extra}")
+    return r.json()["texto"].splitlines()
+
+
+def test_comanda_plato_que_no_lleva_sale_solo(client, base, pastel):
+    pastel.no_lleva()
+    pastel.pedir(base.ana)
+    pastel.pedir(base.beto)
+    assert _comanda(client) == ["PEDIDO – 2 viandas", "", "2 × Tarta de verdura"]
+
+
+def test_comanda_plato_que_no_lleva_conserva_las_notas(client, base, pastel):
+    pastel.no_lleva()
+    pastel.pedir(base.ana, comentario="Sin sal")
+    pastel.pedir(base.beto, comentario="Bien cocido")
+    pastel.pedir(base.zoe, comentario="Sin sal")
+    assert _comanda(client) == [
+        "PEDIDO – 3 viandas",
+        "",
+        "3 × Tarta de verdura",
+        "   Nota: Sin sal ×2",
+        "   Nota: Bien cocido",
+    ]
+
+
+def test_comanda_mezcla_con_pedidos_viejos_con_guarnicion(client, mezcla):
+    assert _comanda(client) == [
+        "PEDIDO – 3 viandas",
+        "",
+        "3 × Tarta de verdura",
+        "   - Solo el plato ×2",
+        "       Nota: Sin sal ×2",
+        "   - Ensalada ×1",
+        "       Nota: Sin aceto",
+    ]
+    # Cada bloque decide por sus propios pedidos: en Globex no hay mezcla.
+    assert _comanda(client, "&por_empresa=true")[-4:] == [
+        "GLOBEX – 1 vianda",
+        "",
+        "1 × Tarta de verdura",
+        "   Nota: Sin sal",
+    ]
+
+
+def test_comanda_solo_pedidos_viejos_muestra_la_guarnicion(client, base, pastel):
+    pastel.pedir(base.ana, guarnicion_id=base.ensalada["id"])
+    pastel.no_lleva()
+    assert _comanda(client)[2:] == ["1 × Tarta de verdura", "   - Ensalada"]
+
+
+def test_comanda_en_word_de_plato_que_no_lleva(client, base, pastel):
+    pastel.no_lleva()
+    pastel.pedir(base.ana, comentario="Sin sal")
+    pastel.pedir(base.beto, plato_id=base.milanesa["id"])
+    doc, textos = _etiquetas(client.get("/api/salidas/comanda.docx?fecha=2026-12-16"))
+    assert textos == [
+        "Comanda del 16/12/2026",
+        "PEDIDO – 2 viandas",
+        "",
+        "1 × Milanesa napolitana",
+        "   - Puré de calabaza",
+        "",
+        "1 × Tarta de verdura",
+        "   Nota: Sin sal",
+    ]
+    negritas = [p.text for p in doc.paragraphs if any(r.bold for r in p.runs)]
+    assert negritas == [textos[1], textos[3], textos[6]]
+    grandes = [p.text for p in doc.paragraphs if any(r.font.size for r in p.runs)]
+    assert grandes == [textos[1]]
+
+
+def test_excel_y_csv_de_plato_que_no_lleva(client, mezcla):
+    esperado = [("Ana", "Ensalada"), ("Beto", "No lleva"), ("Zoe", "No lleva")]
+    r = client.get("/api/salidas/pedidos.xlsx?desde=2026-12-16")
+    assert [(f[2], f[4]) for f in _hoja(r, "Por día")] == esperado
+    r = client.get("/api/salidas/pedidos.csv?desde=2026-12-16")
+    filas = [linea.split(";") for linea in r.content.decode("utf-8-sig").splitlines()[1:]]
+    assert [(f[2], f[4]) for f in filas] == esperado
+
+
+def test_etiquetas_y_reparto_de_plato_que_no_lleva(client, mezcla):
+    _, textos = _etiquetas(client.get("/api/salidas/etiquetas?fecha=2026-12-16"))
+    assert [t.split("\n")[2:] for t in textos] == [
+        ["Tarta de verdura con ensalada", "Nota: Sin aceto"],
+        ["Tarta de verdura", "Nota: Sin sal"],
+        ["Tarta de verdura", "Nota: Sin sal"],
+    ]
+    acme, globex = client.get("/api/salidas/reparto?fecha=2026-12-16").json()
+    assert [v["vianda"] for v in acme["viandas"]] == [
+        "Tarta de verdura con ensalada",
+        "Tarta de verdura",
+    ]
+    assert globex["consolidado"] == [["Tarta de verdura", 1]]
+
+
 # ---------------------------------------------------------------- reparto
 
 

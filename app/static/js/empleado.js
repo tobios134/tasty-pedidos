@@ -6,6 +6,7 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const ICONO_WA = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.8 11.9 11.9 0 0 0 4.6 4c1.7.7 2.4.8 3.2.7a2.8 2.8 0 0 0 1.8-1.3 2.3 2.3 0 0 0 .2-1.3c-.1-.1-.2-.2-.5-.3Z"/></svg>';
+const YA_NO_SE_OFRECE = "Tu elección actual. Ya no se ofrece para nuevos pedidos.";
 const GRUPOS = [["Clásico", "Clásicos"], ["Light", "Light"], ["Tarta", "Tartas"]];
 
 let semana = null; // respuesta de /api/mi/semana
@@ -40,7 +41,11 @@ async function cargar(dia, { buscarAbierta = false } = {}) {
 
 // ---------------------------------------------------------------- semana
 
-const textoGuarni = (p) => (p.guarnicion ? `con ${p.guarnicion.toLowerCase()}` : "sin guarnición");
+/** "con puré", "sin guarnición" o nada, si el plato no lleva. */
+function textoGuarni(p) {
+  if (p.guarnicion) return `con ${p.guarnicion.toLowerCase()}`;
+  return p.lleva_guarnicion ? "sin guarnición" : "";
+}
 
 function mensajeWhatsapp(d) {
   return `Hola Tasty, soy ${semana.empleado} de ${semana.empresa}. ` +
@@ -60,10 +65,11 @@ function cuerpoDia(d, i) {
   let cuerpo;
   if (d.pedido) {
     const p = d.pedido;
-    const etiqueta = `${p.plato} ${textoGuarni(p)}`;
+    const guarni = textoGuarni(p);
+    const etiqueta = guarni ? `${p.plato} ${guarni}` : p.plato;
     cuerpo = `<button class="etiqueta" data-i="${i}" ${editable ? "" : "disabled"}
         aria-label="${editable ? "Cambiar vianda" : "Vianda"} del ${esc(nombre)}: ${esc(etiqueta)}">
-        <span class="plato">${esc(p.plato)}</span><span class="guarni">${esc(textoGuarni(p))}</span>
+        <span class="plato">${esc(p.plato)}</span>${guarni ? `<span class="guarni">${esc(guarni)}</span>` : ""}
         ${p.comentario ? `<span class="nota-pedido">${esc(p.comentario)}</span>` : ""}</button>`;
   } else if (d.abierto) {
     cuerpo = `<button class="vacio" data-i="${i}"><span class="t">Elegí tu vianda</span>
@@ -133,6 +139,8 @@ function abrir(i) {
     .replace("Cierra", d.pedido ? "Podés cambiarla hasta" : "Podés elegirla hasta");
 
   let html = "";
+  const pausado = platoPausado();
+  if (pausado) html += '<p class="subgrupo">Lo que ya pediste</p>' + opcionPlato(pausado, false, elegido);
   if (menu.especiales.length) {
     html += '<p class="subgrupo">Especiales del día</p>' +
       menu.especiales.map((p) => opcionPlato(p, true, elegido)).join("");
@@ -164,23 +172,54 @@ function platoDelMenu(id) {
   return [...menu.especiales, ...menu.fijos].find((p) => p.id === id) ?? null;
 }
 
+/** El plato del pedido, si Tasty lo pausó después: ya no viene en el menú, pero se puede conservar. */
+function platoPausado() {
+  const { pedido } = semana.dias[diaActual];
+  if (!pedido || platoDelMenu(pedido.plato_id)) return null;
+  return {
+    id: pedido.plato_id, nombre: pedido.plato, descripcion: YA_NO_SE_OFRECE, lleva_guarnicion: pedido.lleva_guarnicion,
+  };
+}
+
+/** Lo mismo con la guarnición (pausada, o de un plato que ya no lleva), solo mientras siga con el plato que pidió. */
+function guarniPausada(p) {
+  const { pedido, menu } = semana.dias[diaActual];
+  if (!p || !pedido?.guarnicion_id || pedido.plato_id !== p.id) return null;
+  if (p.lleva_guarnicion && menu.guarniciones.some((g) => g.id === pedido.guarnicion_id)) return null;
+  return { id: pedido.guarnicion_id, nombre: pedido.guarnicion };
+}
+
 function pintarGuarni(platoId, elegida) {
-  const guarniciones = semana.dias[diaActual].menu.guarniciones;
-  const p = platoId ? platoDelMenu(platoId) : null;
+  const { menu, pedido } = semana.dias[diaActual];
+  const delMenu = platoId ? platoDelMenu(platoId) : null;
+  const p = delMenu ?? (platoId ? platoPausado() : null);
+  const lleva = p?.lleva_guarnicion ?? true;
+  const guarniciones = lleva ? menu.guarniciones : [];
+  const pausada = guarniPausada(p);
+  // Si vuelve a lo que ya pidió y algo está pausado, se propone la guarnición del pedido.
+  const conservar = Boolean(p && (!delMenu || pausada));
+  if (elegida === undefined && conservar) elegida = pedido.guarnicion_id;
   const def = guarniciones.find((g) => g.id === p?.guarnicion_default_id) ?? null;
   const sel = elegida !== undefined ? elegida : (def?.id ?? null);
 
   $("nota-guarni").textContent = !p
     ? "Primero elegí el plato."
+    : !lleva ? (pausada
+      ? "Este plato ya no lleva guarnición. Podés dejar la que pediste; si la quitás, no vas a poder volver a sumarla."
+      : "Este plato no lleva guarnición.")
+    : conservar ? "Podés dejarla como está, cambiarla o pedir sin guarnición."
     : def ? `Viene con ${def.nombre.toLowerCase()}. Si querés, cambiala.` : "Este plato no trae guarnición. Podés sumar una.";
 
-  // Todas las guarniciones activas, con la del plato primero, y al final "Sin guarnición".
-  const orden = def ? [def, ...guarniciones.filter((g) => g.id !== def.id)] : guarniciones;
-  const opciones = [...orden.map((g) => [String(g.id), g.nombre]), ["", "Sin guarnición"]];
+  // La pausada del pedido, si hay; todas las activas, con la del plato primero, y al final "Sin guarnición".
+  const activas = def ? [def, ...guarniciones.filter((g) => g.id !== def.id)] : guarniciones;
+  const orden = pausada ? [pausada, ...activas] : activas;
+  // Si el plato no lleva, no hay nada para elegir (salvo conservar o quitar la que ya pidió).
+  const opciones = lleva || pausada ? [...orden.map((g) => [String(g.id), g.nombre]), ["", "Sin guarnición"]] : [];
   $("lista-guarni").innerHTML = opciones.map(([id, nombre]) => `
     <label class="opcion"><input type="radio" name="guarni" value="${id}"
       ${p && String(sel ?? "") === id ? "checked" : ""} ${p ? "" : "disabled"}>
-      <span>${esc(nombre)}${def && id === String(def.id) ? '<span class="det">La que trae el plato</span>' : ""}</span></label>`).join("");
+      <span>${esc(nombre)}${def && id === String(def.id) ? '<span class="det">La que trae el plato</span>' : ""}
+      ${pausada && id === String(pausada.id) ? `<span class="det">${YA_NO_SE_OFRECE}</span>` : ""}</span></label>`).join("");
 }
 
 function cerrarHoja() {

@@ -7,9 +7,12 @@ __pycache__
 .ruff_cache
 .coverage
 .env
+.env.*
 data
 *.db
 *.db-wal
 *.db-shm
+*.db.gz
+.claude
 tests
 docs

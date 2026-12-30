@@ -70,6 +70,7 @@ class PlatoCrear(BaseModel):
     proteina: str | None = None
     descripcion: str | None = Descripcion
     guarnicion_default_id: int | None = None
+    lleva_guarnicion: bool = True
     activo: bool = True
 
 
@@ -79,6 +80,7 @@ class PlatoActualizar(BaseModel):
     proteina: str | None = None
     descripcion: str | None = Descripcion
     guarnicion_default_id: int | None = None
+    lleva_guarnicion: bool | None = None
     activo: bool | None = None
 
 
@@ -89,6 +91,7 @@ class PlatoOut(_Salida):
     proteina: str | None
     descripcion: str | None
     guarnicion_default_id: int | None
+    lleva_guarnicion: bool
     activo: bool
 
 
@@ -213,7 +216,8 @@ class PedidoIn(BaseModel):
         default=None,
         description=(
             "Si se omite, se usa la guarnición por defecto del plato. "
-            "Enviar null para pedir sin guarnición."
+            "Enviar null para pedir sin guarnición. "
+            "Si el plato no lleva guarnición, omitirla o enviar null."
         ),
     )
     comentario: str | None = Field(
@@ -239,6 +243,7 @@ class PedidoOut(BaseModel):
     fecha: date
     plato_id: int
     plato: str
+    lleva_guarnicion: bool
     guarnicion_id: int | None
     guarnicion: str | None
     comentario: str | None
@@ -256,6 +261,7 @@ class PedidoOut(BaseModel):
             fecha=p.fecha_entrega.fecha,
             plato_id=p.plato_id,
             plato=p.plato.nombre,
+            lleva_guarnicion=p.plato.lleva_guarnicion,
             guarnicion_id=p.guarnicion_id,
             guarnicion=p.guarnicion.nombre if p.guarnicion else None,
             comentario=p.comentario,

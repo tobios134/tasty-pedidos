@@ -142,14 +142,35 @@ def quitar_feriado(db: Session, fecha: date, ahora: datetime) -> None:
     db.commit()
 
 
+# ---------------------------------------------------------------- catálogo
+
+
+def aplicar_datos_plato(db: Session, plato: Plato, datos: dict) -> None:
+    """Copia `datos` en un plato nuevo o existente, sin confirmar en la base.
+
+    Un plato que no lleva guarnición nunca tiene una por defecto (RF-11d)."""
+    lleva_guarnicion = datos.get("lleva_guarnicion", plato.lleva_guarnicion)
+    if lleva_guarnicion is None:
+        raise ReglaNegocio("Indicá si el plato lleva guarnición o no")
+    if not lleva_guarnicion:
+        datos = datos | {"guarnicion_default_id": None}
+    elif datos.get("guarnicion_default_id") is not None:
+        obtener(db, Guarnicion, datos["guarnicion_default_id"], "La guarnición")
+    for campo, valor in datos.items():
+        setattr(plato, campo, valor)
+
+
 # ---------------------------------------------------------------- menú semanal
 
 
-def _platos_activos(db: Session, ids: Iterable[int]) -> list[Plato]:
+def _platos_para_menu(db: Session, ids: Iterable[int], ya_estaban: Iterable[Plato]) -> list[Plato]:
+    """Los platos pedidos, sin repetir. Uno pausado solo se acepta si ya estaba: no se ofrece, pero
+    no traba los demás cambios y vuelve al reactivarlo."""
+    conservables = {p.id for p in ya_estaban}
     platos = []
     for id_ in dict.fromkeys(ids):
         plato = obtener(db, Plato, id_, "El plato")
-        if not plato.activo:
+        if not plato.activo and plato.id not in conservables:
             raise ReglaNegocio(f"El plato '{plato.nombre}' está pausado")
         platos.append(plato)
     return platos
@@ -215,17 +236,24 @@ def menu_del_dia(db: Session, fecha: date) -> MenuDia:
     return MenuDia(especiales=especiales, fijos=fijos, guarniciones=guarniciones_activas(db))
 
 
-def _verificar_sin_pedidos_afectados(db: Session, fechas: Iterable[date]) -> None:
-    """Después de cambiar el menú, ningún pedido activo puede quedar con un plato que ya no está."""
-    for fecha in fechas:
-        disponibles = menu_del_dia(db, fecha).plato_ids
+def _platos_por_dia(db: Session, fechas: Iterable[date]) -> dict[date, set[int]]:
+    return {fecha: menu_del_dia(db, fecha).plato_ids for fecha in fechas}
+
+
+def _verificar_sin_pedidos_afectados(db: Session, antes: dict[date, set[int]]) -> None:
+    """Un cambio de menú no puede sacar un plato que tiene pedidos activos ese día.
+
+    `antes` es lo que se ofrecía antes del cambio. Los platos que ya no se ofrecían (pausados, o
+    reactivados después de salir del menú) no cuentan: este cambio no los saca."""
+    for fecha, ofrecidos in antes.items():
+        quitados = ofrecidos - menu_del_dia(db, fecha).plato_ids
         afectado = db.scalar(
             select(Pedido)
             .join(Pedido.fecha_entrega)
             .where(
                 FechaEntrega.fecha == fecha,
                 Pedido.estado != EstadoPedido.CANCELADO,
-                Pedido.plato_id.not_in(disponibles),
+                Pedido.plato_id.in_(quitados),
             )
         )
         if afectado is not None:
@@ -239,9 +267,10 @@ def _verificar_sin_pedidos_afectados(db: Session, fechas: Iterable[date]) -> Non
 
 def definir_fijos(db: Session, lunes: date, plato_ids: list[int]) -> MenuSemana:
     semana = obtener_o_crear_semana(db, lunes)
-    semana.fijos = _platos_activos(db, plato_ids)
+    antes = _platos_por_dia(db, dias_de_semana(lunes))
+    semana.fijos = _platos_para_menu(db, plato_ids, semana.fijos)
     db.flush()
-    _verificar_sin_pedidos_afectados(db, dias_de_semana(lunes))
+    _verificar_sin_pedidos_afectados(db, antes)
     db.commit()
     return semana
 
@@ -249,11 +278,12 @@ def definir_fijos(db: Session, lunes: date, plato_ids: list[int]) -> MenuSemana:
 def definir_especiales(db: Session, fecha: date, plato_ids: list[int]) -> list[Plato]:
     if not es_dia_habil(fecha, feriados(db)):
         raise ReglaNegocio(f"El {dia_txt(fecha)} no es día hábil (fin de semana o feriado)")
-    platos = _platos_activos(db, plato_ids)
+    platos = _platos_para_menu(db, plato_ids, especiales_de(db, fecha))
+    antes = _platos_por_dia(db, [fecha])
     db.execute(delete(Especial).where(Especial.fecha == fecha))
     db.add_all(Especial(fecha=fecha, plato_id=p.id) for p in platos)
     db.flush()
-    _verificar_sin_pedidos_afectados(db, [fecha])
+    _verificar_sin_pedidos_afectados(db, antes)
     db.commit()
     return especiales_de(db, fecha)
 
@@ -392,13 +422,18 @@ def pedido_activo(db: Session, empleado_id: int, fecha_entrega_id: int) -> Pedid
 def _eleccion(
     db: Session,
     fe: FechaEntrega,
+    actual: Pedido | None,
     plato_id: int,
     guarnicion_id: int | None,
     guarnicion_indicada: bool,
 ) -> tuple[int, int | None]:
-    """Valida la elección contra el menú del día y resuelve la guarnición por defecto."""
+    """Valida la elección contra el menú del día y resuelve la guarnición por defecto.
+
+    El plato y la guarnición del pedido `actual` se pueden conservar aunque ya no se ofrezcan.
+    Si el plato no lleva guarnición, la del pedido solo se conserva junto con ese mismo plato."""
     menu = menu_del_dia(db, fe.fecha)
-    if plato_id not in menu.plato_ids:
+    conserva_plato = actual is not None and plato_id == actual.plato_id
+    if plato_id not in menu.plato_ids and not conserva_plato:
         raise ReglaNegocio("Ese plato no está en el menú de ese día")
     plato = db.get(Plato, plato_id)
     activas = {g.id for g in menu.guarniciones}
@@ -406,7 +441,12 @@ def _eleccion(
     if not guarnicion_indicada:
         default = plato.guarnicion_default_id
         return plato.id, default if default in activas else None
-    if guarnicion_id is not None and guarnicion_id not in activas:
+    conserva_guarnicion = actual is not None and guarnicion_id == actual.guarnicion_id
+    if guarnicion_id is None:
+        return plato.id, None
+    if not plato.lleva_guarnicion and not (conserva_plato and conserva_guarnicion):
+        raise ReglaNegocio("Ese plato no lleva guarnición")
+    if guarnicion_id not in activas and not conserva_guarnicion:
         raise ReglaNegocio("Esa guarnición no está disponible")
     return plato.id, guarnicion_id
 
@@ -435,9 +475,10 @@ def guardar_pedido(
     if autor == AUTOR_EMPLEADO and not esta_abierto(fe.cierre_at, ahora):
         raise ReglaNegocio(MENSAJE_CERRADO)
 
-    plato_id, guarnicion_id = _eleccion(db, fe, plato_id, guarnicion_id, guarnicion_indicada)
-
     pedido = pedido_activo(db, empleado.id, fe.id)
+    plato_id, guarnicion_id = _eleccion(
+        db, fe, pedido, plato_id, guarnicion_id, guarnicion_indicada
+    )
     if pedido is not None and pedido.estado is EstadoPedido.ENTREGADO:
         raise Conflicto("Ese pedido ya fue entregado y no se puede modificar")
     creado = pedido is None

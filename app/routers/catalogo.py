@@ -17,14 +17,15 @@ from app.schemas import (
     PlatoCrear,
     PlatoOut,
 )
-from app.servicios import agregar_feriado, confirmar, obtener, quitar_feriado
+from app.servicios import (
+    agregar_feriado,
+    aplicar_datos_plato,
+    confirmar,
+    obtener,
+    quitar_feriado,
+)
 
 router = APIRouter(prefix="/api", tags=["catálogo"], dependencies=[Depends(solo_tasty)])
-
-
-def _validar_guarnicion_default(db, guarnicion_id: int | None) -> None:
-    if guarnicion_id is not None:
-        obtener(db, Guarnicion, guarnicion_id, "La guarnición")
 
 
 # ---------------------------------------------------------------- platos
@@ -32,8 +33,8 @@ def _validar_guarnicion_default(db, guarnicion_id: int | None) -> None:
 
 @router.post("/platos", status_code=201, response_model=PlatoOut)
 def crear_plato(datos: PlatoCrear, db: DB):
-    _validar_guarnicion_default(db, datos.guarnicion_default_id)
-    plato = Plato(**datos.model_dump())
+    plato = Plato()
+    aplicar_datos_plato(db, plato, datos.model_dump())
     db.add(plato)
     confirmar(db, "Ya existe un plato con ese nombre")
     return plato
@@ -50,10 +51,7 @@ def listar_platos(db: DB, solo_activos: bool = False):
 @router.patch("/platos/{plato_id}", response_model=PlatoOut)
 def actualizar_plato(plato_id: int, datos: PlatoActualizar, db: DB):
     plato = obtener(db, Plato, plato_id, "El plato")
-    cambios = datos.model_dump(exclude_unset=True)
-    _validar_guarnicion_default(db, cambios.get("guarnicion_default_id"))
-    for campo, valor in cambios.items():
-        setattr(plato, campo, valor)
+    aplicar_datos_plato(db, plato, datos.model_dump(exclude_unset=True))
     confirmar(db, "Ya existe un plato con ese nombre")
     return plato
 

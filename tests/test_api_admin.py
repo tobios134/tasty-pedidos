@@ -97,6 +97,57 @@ def test_plato_y_guarnicion_duplicados(client, base):
     assert client.post("/api/guarniciones", json={"nombre": "Arroz"}).status_code == 409
 
 
+def test_plato_lleva_guarnicion_salvo_que_se_indique(client, base):
+    assert base.milanesa["lleva_guarnicion"] is True
+    r = client.post("/api/platos", json={"nombre": "Pastel de papa", "lleva_guarnicion": False})
+    assert r.status_code == 201
+    assert r.json()["lleva_guarnicion"] is False
+    platos = {p["nombre"]: p["lleva_guarnicion"] for p in client.get("/api/platos").json()}
+    assert platos == {
+        "Milanesa napolitana": True,
+        "Pastel de papa": False,
+        "Tarta de verdura": True,
+    }
+
+
+def test_crear_plato_sin_guarnicion_ignora_la_guarnicion_por_defecto(client, base):
+    for i, id_ in enumerate((base.pure["id"], 999)):
+        cuerpo = {"nombre": f"P{i}", "lleva_guarnicion": False, "guarnicion_default_id": id_}
+        r = client.post("/api/platos", json=cuerpo)
+        assert r.status_code == 201, r.text
+        assert r.json()["guarnicion_default_id"] is None
+
+
+def test_marcar_y_desmarcar_que_no_lleva_guarnicion(client, base):
+    url = f"/api/platos/{base.milanesa['id']}"
+    pure = base.pure["id"]
+
+    def editar(**cambios):
+        r = client.patch(url, json=cambios)
+        assert r.status_code == 200, r.text
+        return r.json()["lleva_guarnicion"], r.json()["guarnicion_default_id"]
+
+    assert editar(descripcion="Con jamón") == (True, pure)  # otro cambio no la toca
+    assert editar(lleva_guarnicion=False) == (False, None)
+    assert editar(guarnicion_default_id=pure) == (False, None)
+    assert editar(lleva_guarnicion=False, guarnicion_default_id=pure) == (False, None)
+    assert editar(lleva_guarnicion=True) == (True, None)
+    assert editar(guarnicion_default_id=pure) == (True, pure)
+    editar(lleva_guarnicion=False)
+    assert editar(lleva_guarnicion=True, guarnicion_default_id=pure) == (True, pure)
+
+
+def test_lleva_guarnicion_no_acepta_null(client, base):
+    url = f"/api/platos/{base.milanesa['id']}"
+    r = client.patch(url, json={"nombre": "Otra", "lleva_guarnicion": None})
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Indicá si el plato lleva guarnición o no"
+    plato = next(p for p in client.get("/api/platos").json() if p["id"] == base.milanesa["id"])
+    assert plato == base.milanesa
+    r = client.post("/api/platos", json={"nombre": "Pastel de papa", "lleva_guarnicion": None})
+    assert r.status_code == 422
+
+
 # ---------------------------------------------------------------- fechas de entrega
 
 

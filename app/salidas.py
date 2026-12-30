@@ -139,12 +139,33 @@ def etiquetas_docx(pedidos: list[Pedido], elaboracion: date | None = None) -> by
 # ---------------------------------------------------------------- comanda para la cocina
 
 
+SOLO_PLATO = "Solo el plato"
+
+
 def _cantidad(texto: str, n: int, *, mostrar_uno: bool) -> str:
     return f"{texto} ×{n}" if (n > 1 or mostrar_uno) else texto
 
 
+def _notas(pedidos: list[Pedido], sangria: str) -> list[str]:
+    """Las aclaraciones de esos pedidos, con las iguales sumadas."""
+    notas = Counter(p.comentario for p in pedidos if p.comentario)
+    return [
+        f"{sangria}Nota: {_cantidad(nota, n, mostrar_uno=False)}"
+        for nota, n in sorted(notas.items(), key=lambda x: (-x[1], x[0].lower()))
+    ]
+
+
+def _grupo_comanda(p: Pedido) -> str:
+    if p.guarnicion:
+        return p.guarnicion.nombre
+    return "Sin guarnición" if p.plato.lleva_guarnicion else SOLO_PLATO
+
+
 def _bloque_comanda(titulo: str, pedidos: list[Pedido]) -> list[str]:
-    """'PEDIDO – 12 viandas' y, por plato, sus guarniciones y aclaraciones. Sin nombres."""
+    """'PEDIDO – 12 viandas' y, por plato, sus guarniciones y aclaraciones. Sin nombres.
+
+    Un plato que no lleva guarnición (RF-11d) sale solo, con sus aclaraciones debajo. Si algún
+    pedido viejo conserva la suya, los demás se cuentan aparte como 'Solo el plato'."""
     viandas = "vianda" if len(pedidos) == 1 else "viandas"
     lineas = [f"{titulo} – {len(pedidos)} {viandas}"]
     por_plato: dict[str, list[Pedido]] = {}
@@ -152,20 +173,16 @@ def _bloque_comanda(titulo: str, pedidos: list[Pedido]) -> list[str]:
         por_plato.setdefault(p.plato.nombre, []).append(p)
     for plato, suyos in sorted(por_plato.items(), key=lambda x: (-len(x[1]), x[0].lower())):
         lineas += ["", f"{len(suyos)} × {plato}"]
-        por_guarni = Counter(
-            p.guarnicion.nombre if p.guarnicion else "Sin guarnición" for p in suyos
-        )
-        varias = len(por_guarni) > 1
-        for guarni, n in sorted(por_guarni.items(), key=lambda x: (-x[1], x[0].lower())):
-            lineas.append(f"   - {_cantidad(guarni, n, mostrar_uno=varias)}")
-            notas = Counter(
-                p.comentario
-                for p in suyos
-                if p.comentario
-                and (p.guarnicion.nombre if p.guarnicion else "Sin guarnición") == guarni
-            )
-            for nota, m in sorted(notas.items(), key=lambda x: (-x[1], x[0].lower())):
-                lineas.append(f"       Nota: {_cantidad(nota, m, mostrar_uno=False)}")
+        grupos: dict[str, list[Pedido]] = {}
+        for p in suyos:
+            grupos.setdefault(_grupo_comanda(p), []).append(p)
+        if list(grupos) == [SOLO_PLATO]:
+            lineas += _notas(suyos, "   ")
+            continue
+        varios = len(grupos) > 1
+        for grupo, del_grupo in sorted(grupos.items(), key=lambda x: (-len(x[1]), x[0].lower())):
+            lineas.append(f"   - {_cantidad(grupo, len(del_grupo), mostrar_uno=varios)}")
+            lineas += _notas(del_grupo, "       ")
     return lineas
 
 
@@ -228,12 +245,13 @@ COLUMNAS = [
 
 
 def _fila(p: Pedido) -> list:
+    sin_guarnicion = "Sin guarnición" if p.plato.lleva_guarnicion else "No lleva"
     return [
         p.fecha_entrega.fecha,
         p.fecha_entrega.empresa.nombre,
         p.empleado.nombre,
         p.plato.nombre,
-        p.guarnicion.nombre if p.guarnicion else "Sin guarnición",
+        p.guarnicion.nombre if p.guarnicion else sin_guarnicion,
         p.comentario or "",
         p.estado.value.capitalize(),
         "Tasty" if p.creado_por == "tasty" else "Empleado",

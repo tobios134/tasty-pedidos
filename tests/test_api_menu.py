@@ -49,8 +49,9 @@ def test_semana_sin_antecedentes_arranca_vacia(client, base):
 
 
 def test_fijos_con_plato_pausado_o_inexistente(client, base):
-    client.patch(f"/api/platos/{base.tarta['id']}", json={"activo": False})
-    r = client.put(f"{SEMANA}/2026-12-14/fijos", json={"plato_ids": [base.tarta["id"]]})
+    # Pausado y fuera del menú: no se puede sumar (si ya estaba, se conserva; ver más abajo).
+    sopa = client.post("/api/platos", json={"nombre": "Sopa", "activo": False}).json()["id"]
+    r = client.put(f"{SEMANA}/2026-12-14/fijos", json={"plato_ids": [base.tarta["id"], sopa]})
     assert r.status_code == 422
     assert "pausado" in r.json()["detail"]
     r = client.put(f"{SEMANA}/2026-12-14/fijos", json={"plato_ids": [999]})
@@ -127,6 +128,77 @@ def test_no_se_saca_un_especial_ya_pedido(client, base):
     assert ids(client.get("/api/menu/dias/2026-12-16").json()["especiales"]) == [bife["id"]]
 
 
+def test_un_pedido_con_plato_pausado_no_traba_el_menu(client, base):
+    bife = nuevo_plato(client, "Bife a la criolla")
+    fe = base.abrir("2026-12-15")
+    url_pedido = f"/api/mi/pedidos/{fe['id']}"
+    client.put(url_pedido, json={"plato_id": base.tarta["id"]}, headers=token(base.ana))
+    client.patch(f"/api/platos/{base.tarta['id']}", json={"activo": False})
+
+    r = client.put("/api/menu/dias/2026-12-15/especiales", json={"plato_ids": [bife["id"]]})
+    assert r.status_code == 200, r.text
+    r = client.put(f"{SEMANA}/2026-12-14/fijos", json={"plato_ids": [base.milanesa["id"]]})
+    assert r.status_code == 200, r.text
+    # Ya fuera de los fijos, Ana conserva su pedido y lo puede ajustar.
+    r = client.put(
+        url_pedido,
+        json={"plato_id": base.tarta["id"], "comentario": "Sin sal"},
+        headers=token(base.ana),
+    )
+    assert r.status_code == 200, r.text
+
+
+def test_un_especial_pausado_con_pedidos_se_puede_sacar(client, base):
+    bife = nuevo_plato(client, "Bife a la criolla")
+    url = "/api/menu/dias/2026-12-15/especiales"
+    client.put(url, json={"plato_ids": [bife["id"]]})
+    fe = base.abrir("2026-12-15")
+    client.put(
+        f"/api/mi/pedidos/{fe['id']}", json={"plato_id": bife["id"]}, headers=token(base.ana)
+    )
+    client.patch(f"/api/platos/{bife['id']}", json={"activo": False})
+    r = client.put(url, json={"plato_ids": []})
+    assert r.status_code == 200, r.text
+
+
+def test_un_plato_reactivado_fuera_del_menu_no_traba_otros_cambios(client, base):
+    bife = nuevo_plato(client, "Bife a la criolla")
+    milanesa, tarta = base.milanesa["id"], base.tarta["id"]
+    fijos, especiales = f"{SEMANA}/2026-12-14/fijos", "/api/menu/dias/2026-12-15/especiales"
+    fe = base.abrir("2026-12-15")
+    url_pedido = f"/api/mi/pedidos/{fe['id']}"
+    client.put(url_pedido, json={"plato_id": tarta}, headers=token(base.ana))
+    client.patch(f"/api/platos/{tarta}", json={"activo": False})
+    client.put(fijos, json={"plato_ids": [milanesa]})
+    client.patch(f"/api/platos/{tarta}", json={"activo": True})
+
+    r = client.put(especiales, json={"plato_ids": [bife["id"]]})
+    assert r.status_code == 200, r.text
+    r = client.put(fijos, json={"plato_ids": [milanesa, bife["id"]]})
+    assert r.status_code == 200, r.text
+    # Ana conserva su plato; Beto no lo puede elegir porque no está en el menú.
+    r = client.put(url_pedido, json={"plato_id": tarta}, headers=token(base.ana))
+    assert r.status_code == 200, r.text
+    r = client.put(url_pedido, json={"plato_id": tarta}, headers=token(base.beto))
+    assert r.status_code == 422
+    # Si vuelve al menú, no se puede sacar mientras tenga pedidos.
+    assert client.put(fijos, json={"plato_ids": [milanesa, tarta]}).status_code == 200
+    r = client.put(fijos, json={"plato_ids": [milanesa]})
+    assert r.status_code == 409
+    assert "Tarta de verdura" in r.json()["detail"]
+
+
+def test_un_plato_pedido_puede_pasar_de_fijo_a_especial(client, base):
+    milanesa, tarta = base.milanesa["id"], base.tarta["id"]
+    fijos, especiales = f"{SEMANA}/2026-12-14/fijos", "/api/menu/dias/2026-12-15/especiales"
+    fe = base.abrir("2026-12-15")
+    client.put(f"/api/mi/pedidos/{fe['id']}", json={"plato_id": tarta}, headers=token(base.ana))
+    assert client.put(especiales, json={"plato_ids": [tarta]}).status_code == 200
+    assert client.put(fijos, json={"plato_ids": [milanesa]}).status_code == 200
+    # Ahora está solo como especial: sacarlo de ahí sí lo quita del menú.
+    assert client.put(especiales, json={"plato_ids": []}).status_code == 409
+
+
 def test_panel_muestra_entregas_y_pedidos(client, base):
     fe = base.abrir("2026-12-16")
     base.abrir("2026-12-16", empresa=base.otra_empresa)
@@ -160,3 +232,25 @@ def test_el_menu_es_solo_para_tasty(client, anonimo, base):
     assert anonimo.get(f"{SEMANA}/2026-12-14").status_code == 401
     assert anonimo.get(f"{SEMANA}/2026-12-14", headers=admin).status_code == 403
     assert anonimo.get(f"{SEMANA}/2026-12-14", headers=tasty).status_code == 200
+
+
+def test_un_plato_pausado_que_ya_estaba_no_traba_el_menu(client, base):
+    """El panel reenvía la lista completa: el pausado se conserva y vuelve al reactivarlo."""
+    tarta, milanesa = base.tarta["id"], base.milanesa["id"]
+    sopa = client.post("/api/platos", json={"nombre": "Sopa"}).json()["id"]
+    fijos, especiales = "/api/menu/semanas/2026-12-14/fijos", "/api/menu/dias/2026-12-15/especiales"
+    assert client.put(especiales, json={"plato_ids": [tarta]}).status_code == 200
+    client.patch(f"/api/platos/{tarta}", json={"activo": False})
+
+    r = client.put(fijos, json={"plato_ids": [milanesa, tarta, sopa]})
+    assert r.status_code == 200, r.text
+    assert client.put(especiales, json={"plato_ids": [tarta, sopa]}).status_code == 200
+    # Sigue sin ofrecerse, y no se puede sumar donde no estaba.
+    menu = client.get("/api/menu/dias/2026-12-15").json()
+    assert tarta not in [p["id"] for p in menu["especiales"] + menu["fijos"]]
+    r = client.put("/api/menu/dias/2026-12-16/especiales", json={"plato_ids": [tarta]})
+    assert r.status_code == 422
+
+    client.patch(f"/api/platos/{tarta}", json={"activo": True})
+    menu = client.get("/api/menu/dias/2026-12-16").json()
+    assert tarta in [p["id"] for p in menu["fijos"]]
