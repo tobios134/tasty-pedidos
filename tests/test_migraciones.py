@@ -69,3 +69,35 @@ def test_0005_conserva_los_datos_al_subir_y_bajar(tmp_path):
     command.downgrade(cfg, "0004")
     assert leer() == antes
     engine.dispose()
+
+
+def test_0006_conserva_los_usuarios_al_subir_y_bajar(tmp_path):
+    url = f"sqlite:///{tmp_path / 'prueba.db'}"
+    cfg = Config("alembic.ini")
+    cfg.set_main_option("sqlalchemy.url", url)
+    command.upgrade(cfg, "0005")
+    engine = create_engine(url)
+    with engine.begin() as conn:
+        for sql in (
+            "INSERT INTO empresa (id, nombre, token_invitacion, activa) VALUES (1, 'ACME', 'a', 1)",
+            "INSERT INTO usuario_interno (id, usuario, password_hash, rol, empresa_id, activo)"
+            " VALUES (1, 'rocio', 'h1', 'tasty', NULL, 1),"
+            " (2, 'admin', 'h2', 'admin_empresa', 1, 0)",
+        ):
+            conn.execute(text(sql))
+
+    def leer():
+        with engine.connect() as conn:
+            filas = conn.execute(text("SELECT * FROM usuario_interno ORDER BY id")).mappings()
+            return [dict(f) for f in filas]
+
+    antes = leer()
+    assert len(antes) == 2
+    command.upgrade(cfg, "0006")
+    despues = leer()
+    assert [u.pop("sesion_version") for u in despues] == [0, 0]
+    assert despues == antes
+
+    command.downgrade(cfg, "0005")
+    assert leer() == antes
+    engine.dispose()

@@ -54,9 +54,57 @@ def test_cambiar_password(client):
     r = client.post(
         "/api/auth/cambiar-password", json={"actual": PASSWORD_PRUEBA, "nueva": "nueva-clave-1"}
     )
-    assert r.status_code == 204
+    assert r.status_code == 200
     assert login(client, "rocio").status_code == 401
     assert login(client, "rocio", "nueva-clave-1").status_code == 200
+
+
+def _bearer(token_sesion: str) -> dict:
+    return {"Authorization": f"Bearer {token_sesion}"}
+
+
+def test_cambiar_password_cierra_las_demas_sesiones(client, anonimo):
+    otra = login(anonimo, "rocio").json()["access_token"]
+    r = client.post(
+        "/api/auth/cambiar-password", json={"actual": PASSWORD_PRUEBA, "nueva": "nueva-clave-1"}
+    )
+    sesion = r.json()
+    assert (sesion["usuario"], sesion["rol"], sesion["empresa_id"]) == ("rocio", "tasty", None)
+
+    # El token con el que se hizo el cambio y el del otro dispositivo dejan de servir.
+    assert client.get("/api/auth/yo").status_code == 401
+    r = anonimo.get("/api/auth/yo", headers=_bearer(otra))
+    assert r.status_code == 401 and r.json()["detail"] == "Iniciá sesión para continuar"
+    nueva = _bearer(sesion["access_token"])
+    assert anonimo.get("/api/auth/yo", headers=nueva).status_code == 200
+
+
+def test_cambiar_password_pide_sesion(anonimo):
+    r = anonimo.post(
+        "/api/auth/cambiar-password", json={"actual": PASSWORD_PRUEBA, "nueva": "nueva-clave-1"}
+    )
+    assert r.status_code == 401
+
+
+def test_token_sin_version_vale_hasta_el_primer_cambio(client, anonimo, usuario_tasty):
+    datos = {"sub": str(usuario_tasty.id), "exp": datetime.now(UTC) + timedelta(hours=1)}
+    viejo = _bearer(jwt.encode(datos, get_settings().secret_key, algorithm="HS256"))
+    assert anonimo.get("/api/auth/yo", headers=viejo).status_code == 200
+    client.post(
+        "/api/auth/cambiar-password", json={"actual": PASSWORD_PRUEBA, "nueva": "nueva-clave-1"}
+    )
+    assert anonimo.get("/api/auth/yo", headers=viejo).status_code == 401
+
+
+@pytest.mark.parametrize("version", [None, "x", [1], 7])
+def test_token_con_version_rara_se_rechaza(anonimo, usuario_tasty, version):
+    datos = {
+        "sub": str(usuario_tasty.id),
+        "ver": version,
+        "exp": datetime.now(UTC) + timedelta(hours=1),
+    }
+    t = jwt.encode(datos, get_settings().secret_key, algorithm="HS256")
+    assert anonimo.get("/api/auth/yo", headers=_bearer(t)).status_code == 401
 
 
 def test_password_corta(client):
@@ -123,6 +171,28 @@ def test_tasty_restablece_la_password_de_un_admin(client, base):
     admin = client.get(f"/api/usuarios?empresa_id={base.empresa['id']}").json()[0]
     client.patch(f"/api/usuarios/{admin['id']}", json={"password": "restablecida-1"})
     assert login(client, "admin_acme", "restablecida-1").status_code == 200
+
+
+def test_restablecer_la_password_cierra_la_sesion_del_admin(client, base):
+    cabecera = crear_admin(client, base.empresa["id"])
+    admin = client.get(f"/api/usuarios?empresa_id={base.empresa['id']}").json()[0]
+    url = f"/api/usuarios/{admin['id']}"
+
+    # Otros cambios no la cierran.
+    client.patch(url, json={"activo": True})
+    assert client.get("/api/auth/yo", headers=cabecera).status_code == 200
+
+    r = client.patch(url, json={"password": "restablecida-1"})
+    assert r.status_code == 200 and "sesion_version" not in r.json()
+    assert client.get("/api/auth/yo", headers=cabecera).status_code == 401
+    assert client.get("/api/auth/yo").status_code == 200  # la de Tasty sigue
+
+
+def test_restablecer_la_propia_password_te_deja_afuera(client, usuario_tasty):
+    r = client.patch(f"/api/usuarios/{usuario_tasty.id}", json={"password": "restablecida-1"})
+    assert r.status_code == 200
+    assert client.get("/api/auth/yo").status_code == 401
+    assert login(client, "rocio", "restablecida-1").status_code == 200
 
 
 def test_no_te_podes_dar_de_baja_a_vos_misma(client, usuario_tasty):

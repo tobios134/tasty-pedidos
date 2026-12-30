@@ -294,9 +294,15 @@ class EntregadosOut(BaseModel):
 Password = Field(min_length=LARGO_MINIMO_PASSWORD, max_length=128)
 
 
+# Máximos de lo que se escribe para entrar. Son amplios a propósito: solo evitan textos enormes, sin
+# dejar afuera contraseñas largas creadas por consola, que no tiene tope.
+LARGO_MAXIMO_USUARIO_LOGIN = 200
+LARGO_MAXIMO_PASSWORD_LOGIN = 1024
+
+
 class LoginIn(BaseModel):
-    usuario: str
-    password: str
+    usuario: str = Field(max_length=LARGO_MAXIMO_USUARIO_LOGIN)
+    password: str = Field(max_length=LARGO_MAXIMO_PASSWORD_LOGIN)
 
 
 class SesionOut(BaseModel):
@@ -308,7 +314,7 @@ class SesionOut(BaseModel):
 
 
 class CambioPassword(BaseModel):
-    actual: str
+    actual: str = Field(max_length=LARGO_MAXIMO_PASSWORD_LOGIN)
     nueva: str = Password
 
 

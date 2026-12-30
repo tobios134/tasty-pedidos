@@ -30,10 +30,11 @@ const estado = {
 // ---------------------------------------------------------------- API y sesión
 
 async function pedir(url, opciones = {}) {
+  const usado = token;
   try {
     return await api(url, { ...opciones, token });
   } catch (e) {
-    if (e.status === 401) cerrarSesion("Tu sesión venció. Volvé a entrar.");
+    if (e.status === 401) sesionVencida(usado);
     throw e;
   }
 }
@@ -49,6 +50,14 @@ async function hacer(fn, mensajeOk, { redibujar = true } = {}) {
     if (e.status !== 401) avisar(e.message);
     return false;
   }
+}
+
+/** La API rechazó el token. Si otra pestaña ya guardó uno nuevo, se recarga para seguir con ese. */
+function sesionVencida(usado) {
+  if (usado !== token) return; // respuesta atrasada de una sesión que ya se renovó en esta pestaña
+  const guardado = localStorage.getItem(CLAVE_TOKEN);
+  if (guardado && guardado !== token) location.reload();
+  else cerrarSesion("Tu sesión venció. Volvé a entrar.");
 }
 
 function cerrarSesion(mensaje = "") {
@@ -197,10 +206,15 @@ $("#mi-password").addEventListener("click", () => {
     </form>`);
   $("#form-pass", cuerpo).addEventListener("submit", async (e) => {
     e.preventDefault();
-    const ok = await hacer(() => pedir("/api/auth/cambiar-password", {
-      metodo: "POST",
-      cuerpo: { actual: $("#pa-actual").value, nueva: $("#pa-nueva").value },
-    }), "Contraseña cambiada.", { redibujar: false });
+    const ok = await hacer(async () => {
+      // El cambio cierra todas las sesiones; esta sigue con el token nuevo que devuelve la API.
+      const sesion = await pedir("/api/auth/cambiar-password", {
+        metodo: "POST",
+        cuerpo: { actual: $("#pa-actual").value, nueva: $("#pa-nueva").value },
+      });
+      token = sesion.access_token;
+      localStorage.setItem(CLAVE_TOKEN, token);
+    }, "Contraseña cambiada. Se cerraron tus otras sesiones.", { redibujar: false });
     if (ok) cerrarModal();
   });
 });
@@ -502,12 +516,13 @@ async function formularioPedido({ fecha, entregas, pedidos, pedido = null }) {
 // =====================================================================
 
 async function bajar(url) {
+  const usado = token;
   try {
-    const nombre = await descargar(url, token);
+    const nombre = await descargar(url, usado);
     avisar(`Descargaste ${nombre}.`);
     return true;
   } catch (e) {
-    if (e.status === 401) cerrarSesion("Tu sesión venció. Volvé a entrar.");
+    if (e.status === 401) sesionVencida(usado);
     else avisar(e.message);
     return false;
   }

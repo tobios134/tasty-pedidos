@@ -109,7 +109,8 @@ solo en el detalle, nunca en los totales.
 | Función | Qué hace |
 |---|---|
 | `get_ahora` | Hora actual en UTC (`Ahora`); los tests la reemplazan |
-| `usuario_actual` | Usuario del JWT (`UsuarioActual`). Consulta la base en cada llamada, así que una baja corta el acceso al instante. |
+| `usuario_actual` | Usuario del JWT (`UsuarioActual`). Consulta la base en cada llamada, así que una baja o un cambio de contraseña cortan el acceso al instante. |
+| `conexion_actual` | Dirección del visitante (`Conexion`), para limitar intentos. En producción sale de `Fly-Client-IP`; las IPv6 se agrupan por /64. |
 | `solo_tasty` | Exige rol Tasty (`SoloTasty`) |
 | `verificar_acceso_empresa` | Impide que un admin toque otra empresa (RN-07). **Hay que llamarla a mano en cada endpoint nuevo.** |
 | `empleado_actual` | Empleado del token personal (`EmpleadoActual`) |
@@ -119,9 +120,25 @@ solo en el detalle, nunca en los totales.
 | Función | Qué hace |
 |---|---|
 | `hashear_password` | Hash Argon2 |
+| `_de_a_una`, `ServidorOcupado` | Las contraseñas se procesan de a una para cuidar la memoria; si la cola se llena o tarda, `503` |
 | `verificar_password` | Compara; tarda parecido si el usuario no existe, para no delatarlo |
-| `crear_token` | JWT con id, rol y vencimiento |
-| `leer_token` | Id del usuario, o `None` si es inválido o venció. El rol se toma de la base, no del token. |
+| `cambiar_password` | Pone la contraseña y suma 1 a `sesion_version`, lo que cierra las sesiones abiertas. No hace commit. |
+| `crear_token` | JWT con id, rol, versión de sesión y vencimiento |
+| `leer_token` | Id del usuario y versión de sesión, o `None` si es inválido o venció. El rol se toma de la base, no del token. |
+
+## `intentos.py` · límite de contraseñas mal puestas
+
+Los contadores viven en la memoria de la app.
+
+| Función | Qué hace |
+|---|---|
+| `empezar_login` | Cuenta el intento antes de verificar la contraseña, o corta con `429` |
+| `login_correcto` | Borra los errores del usuario en esa conexión; a la conexión solo le descuenta ese intento |
+| `empezar_cambio_password`, `cambio_password_correcto` | Lo mismo para la contraseña actual, por usuario y conexión |
+| `devolver_login`, `devolver_cambio_password` | Descuentan un intento que terminó en `503` sin verificarse |
+| `Contador` | Errores recientes por clave, con caducidad y tope de memoria |
+| `DemasiadosIntentos` | El `429`, con los minutos que faltan y `Retry-After` |
+| `reiniciar` | Vacía los contadores (para los tests) |
 
 ## `backups.py` · copias de seguridad
 

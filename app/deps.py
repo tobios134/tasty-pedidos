@@ -1,11 +1,13 @@
 from datetime import UTC, datetime
+from ipaddress import IPv6Address, ip_address
 from typing import Annotated
 
-from fastapi import Cookie, Depends, Header, HTTPException, status
+from fastapi import Cookie, Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.db import get_db
 from app.models import Empleado, Rol, UsuarioInterno
 from app.seguridad import leer_token
@@ -19,6 +21,31 @@ def get_ahora() -> datetime:
 
 
 Ahora = Annotated[datetime, Depends(get_ahora)]
+
+
+def conexion_actual(request: Request) -> str:
+    """Dirección desde la que llega el pedido, para limitar los intentos de login.
+
+    En producción sale de `Fly-Client-IP`, que pone el proxy de Fly: `request.client` puede venir
+    de un `X-Forwarded-For` inventado por el visitante. En desarrollo esa cabecera se ignora,
+    porque ahí la podría mandar cualquiera.
+    """
+    direccion = request.client.host if request.client else ""
+    if get_settings().es_produccion:
+        direccion = request.headers.get("fly-client-ip", "").strip() or direccion
+    try:
+        ip = ip_address(direccion)
+    except ValueError:
+        return direccion[:64]
+    if isinstance(ip, IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        # Una misma conexión IPv6 suele tener un /64 entero: se cuenta como una sola.
+        return f"{IPv6Address(int(ip) >> 64 << 64)}/64"
+    return str(ip)
+
+
+Conexion = Annotated[str, Depends(conexion_actual)]
 
 
 # ---------------------------------------------------------------- usuarios internos
@@ -36,9 +63,12 @@ def usuario_actual(
     )
     if credenciales is None:
         raise no_autenticado
-    usuario_id = leer_token(credenciales.credentials)
-    usuario = db.get(UsuarioInterno, usuario_id) if usuario_id is not None else None
-    if usuario is None or not usuario.activo:
+    leido = leer_token(credenciales.credentials)
+    if leido is None:
+        raise no_autenticado
+    usuario_id, version = leido
+    usuario = db.get(UsuarioInterno, usuario_id)
+    if usuario is None or not usuario.activo or usuario.sesion_version != version:
         raise no_autenticado
     if usuario.rol is Rol.ADMIN_EMPRESA and not usuario.empresa.activa:
         raise no_autenticado

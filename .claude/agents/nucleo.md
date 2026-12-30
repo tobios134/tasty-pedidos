@@ -8,11 +8,11 @@ Sos especialista en el núcleo del portal de pedidos de Tasty Lunch.
 ## Tus archivos
 
 - `app/servicios.py`, `app/cierre.py`, `app/errores.py`, `app/models.py`, `app/schemas.py`,
-  `app/deps.py`, `app/seguridad.py` y `alembic/`
+  `app/deps.py`, `app/seguridad.py`, `app/intentos.py` y `alembic/`
 - En `app/routers/`: `mi.py`, `pedidos.py`, `menu.py`, `fechas.py`, `catalogo.py`, `empresas.py`,
   `usuarios.py`, `auth.py`, `acceso.py`
 - En `tests/`: `conftest.py`, `test_api_admin.py`, `test_api_menu.py`, `test_api_pedidos.py`,
-  `test_auth.py`, `test_cierre.py`, `test_models.py`, `test_migraciones.py`
+  `test_auth.py`, `test_intentos.py`, `test_cierre.py`, `test_models.py`, `test_migraciones.py`
 
 Los demás archivos no se editan: informá qué haría falta. Un router nuevo se registra en
 `app/main.py`, que es de `operaciones`.

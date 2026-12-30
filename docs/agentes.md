@@ -17,7 +17,7 @@ Por eso no conviene tener agentes sueltos que trabajen a la vez sobre lo mismo. 
 
 | Agente | Se ocupa de | Archivos propios |
 |---|---|---|
-| **nucleo** | Pedidos, menú, entregas, cierres, empresas, accesos y permisos | `servicios.py`, `cierre.py`, `errores.py`, `models.py`, `schemas.py`, `deps.py`, `seguridad.py`, `alembic/`, y los routers `mi`, `pedidos`, `menu`, `fechas`, `catalogo`, `empresas`, `usuarios`, `auth`, `acceso` |
+| **nucleo** | Pedidos, menú, entregas, cierres, empresas, accesos y permisos | `servicios.py`, `cierre.py`, `errores.py`, `models.py`, `schemas.py`, `deps.py`, `seguridad.py`, `intentos.py`, `alembic/`, y los routers `mi`, `pedidos`, `menu`, `fechas`, `catalogo`, `empresas`, `usuarios`, `auth`, `acceso` |
 | **salidas** | Comanda, etiquetas, reparto, Excel y CSV | `salidas.py`, `routers/salidas.py` |
 | **frontend** | Panel y páginas del empleado | `app/paginas/`, `app/static/`, `routers/paginas.py`, `docs/mockup/` |
 | **operaciones** | Copias, consola, configuración y despliegue | `backups.py`, `routers/backups.py`, `cli.py`, `config.py`, `db.py`, `main.py`, Docker, `fly.toml`, CI, `pyproject.toml`, `docs/despliegue.md` |

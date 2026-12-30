@@ -25,6 +25,8 @@ la app en desarrollo; en producción se desactiva. Las reglas de fondo están en
 | `404` | No existe, o un empleado consulta una entrega de otra empresa |
 | `409` | Choca con el estado actual: duplicado, plato con pedidos, pedido ya entregado |
 | `422` | Regla de negocio (`detail` es un texto) o datos mal formados (`detail` es una lista) |
+| `429` | Demasiadas contraseñas mal puestas. `Retry-After` dice cuántos segundos hay que esperar. |
+| `503` | Hay muchas contraseñas en cola. No se verificó nada ni cuenta como error: se prueba de nuevo en unos segundos. |
 
 **Formatos.** Fechas `AAAA-MM-DD`, horas `HH:MM`. En los `PATCH` solo cambia lo que se envía.
 
@@ -32,9 +34,9 @@ la app en desarrollo; en producción se desactiva. Las reglas de fondo están en
 
 | Endpoint | Quién | Qué hace |
 |---|---|---|
-| `POST /api/auth/login` | Público | Recibe `usuario` y `password`. Devuelve `access_token` (12 h), `rol` y `empresa_id`. El `401` no aclara qué falló. |
+| `POST /api/auth/login` | Público | Recibe `usuario` y `password`. Devuelve `access_token` (12 h), `rol` y `empresa_id`. El `401` no aclara qué falló. Después de 5 errores con el mismo usuario desde la misma conexión, o 20 desde la misma conexión, `429` durante 15 minutos. |
 | `GET /api/auth/yo` | Sesión | Datos del usuario conectado |
-| `POST /api/auth/cambiar-password` | Sesión | Recibe `actual` y `nueva` (mínimo 8). |
+| `POST /api/auth/cambiar-password` | Sesión | Recibe `actual` y `nueva` (mínimo 8). Cierra todas las sesiones y devuelve lo mismo que el login, con un token nuevo para seguir. `429` después de 5 errores en `actual` desde la misma conexión. |
 
 ## Usuarios internos · `routers/usuarios.py`
 
@@ -42,7 +44,7 @@ la app en desarrollo; en producción se desactiva. Las reglas de fondo están en
 |---|---|---|
 | `POST /api/usuarios` | Tasty | Crea un usuario `tasty` (sin empresa) o `admin_empresa` (con `empresa_id`) |
 | `GET /api/usuarios` | Tasty | Lista; filtro `empresa_id` |
-| `PATCH /api/usuarios/{usuario_id}` | Tasty | `activo` y/o `password`. Nadie se da de baja a sí mismo. |
+| `PATCH /api/usuarios/{usuario_id}` | Tasty | `activo` y/o `password`. Una contraseña nueva cierra las sesiones de ese usuario. Nadie se da de baja a sí mismo. |
 
 ## Entrada de empleados · `routers/acceso.py`
 

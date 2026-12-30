@@ -7,7 +7,7 @@ from app.deps import DB, SoloTasty, solo_tasty
 from app.errores import ReglaNegocio
 from app.models import Empresa, Rol, UsuarioInterno
 from app.schemas import UsuarioActualizar, UsuarioCrear, UsuarioOut
-from app.seguridad import hashear_password
+from app.seguridad import cambiar_password, hashear_password
 from app.servicios import confirmar, obtener
 
 router = APIRouter(prefix="/api/usuarios", tags=["usuarios"], dependencies=[Depends(solo_tasty)])
@@ -42,13 +42,16 @@ def listar_usuarios(db: DB, empresa_id: int | None = None):
 
 @router.patch("/{usuario_id}", response_model=UsuarioOut)
 def actualizar_usuario(usuario_id: int, datos: UsuarioActualizar, db: DB, yo: SoloTasty):
-    """Da de baja o restablece la contraseña de un usuario (RF-05)."""
+    """Da de baja o restablece la contraseña de un usuario (RF-05).
+
+    Restablecerla cierra las sesiones abiertas de ese usuario.
+    """
     usuario = obtener(db, UsuarioInterno, usuario_id, "El usuario")
     if datos.activo is False and usuario.id == yo.id:
         raise ReglaNegocio("No podés darte de baja a vos misma/o")
     if datos.activo is not None:
         usuario.activo = datos.activo
     if datos.password is not None:
-        usuario.password_hash = hashear_password(datos.password)
+        cambiar_password(usuario, datos.password)
     db.commit()
     return usuario

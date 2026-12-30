@@ -37,7 +37,7 @@ flowchart TD
 |---|---|---|
 | Páginas | `app/paginas/`, `app/static/` | HTML, CSS y JavaScript sin compilación. Piden los datos a la API. |
 | Entrada HTTP | `app/routers/`, `app/schemas.py` | Validar la forma de los datos, aplicar permisos y armar la respuesta. |
-| Permisos | `app/deps.py`, `app/seguridad.py` | Identificar a quien llama; contraseñas y tokens. |
+| Permisos | `app/deps.py`, `app/seguridad.py`, `app/intentos.py` | Identificar a quien llama; contraseñas, tokens y límite de intentos. |
 | Negocio | `app/servicios.py`, `app/cierre.py` | Menú, entregas, feriados, cierres y pedidos. |
 | Informes | `app/salidas.py` | Comanda, etiquetas, reparto y exportaciones. |
 | Datos | `app/models.py`, `app/db.py`, `alembic/` | Tablas, conexión y migraciones. |
@@ -90,7 +90,7 @@ queda como historial, salvo que se quite la entrega, que borra sus cancelados.
 | Tabla | Qué guarda | Restricciones destacadas |
 |---|---|---|
 | `empresa` | Clientes y su token de invitación | Nombre y token únicos |
-| `usuario_interno` | Tasty y admins de empresa | Un `tasty` no lleva empresa; un `admin_empresa` sí |
+| `usuario_interno` | Tasty y admins de empresa | Un `tasty` no lleva empresa; un `admin_empresa` sí. `sesion_version` permite cerrar sus sesiones. |
 | `empleado` | Personas y su token personal | Token único; el nombre **no** es único en la base |
 | `plato`, `guarnicion` | Catálogo | Nombre único |
 | `menu_semana`, `menu_fijos` | Fijos de cada semana | Una fila por lunes |
@@ -112,7 +112,7 @@ En local, `uvicorn` solo levanta la app: las migraciones se corren a mano (ver e
 
 ## Tests
 
-`pytest` corre todo; al escribir este documento son 252 tests, con 99 % de cobertura de `app/`.
+`pytest` corre todo; al escribir este documento son 298 tests, con 99 % de cobertura de `app/`.
 Cubren el backend y que las páginas se sirvan; **el JavaScript no tiene tests automáticos**.
 
 | Archivo | Cubre |
@@ -121,6 +121,7 @@ Cubren el backend y que las páginas se sirvan; **el JavaScript no tiene tests a
 | `test_api_menu.py` | Fijos, especiales y semana del panel |
 | `test_api_pedidos.py` | Semana del empleado, pedidos, cierre y estados |
 | `test_auth.py` | Login, permisos por rol, links y cookie |
+| `test_intentos.py` | Límite de contraseñas mal puestas |
 | `test_salidas.py` | Comanda, etiquetas, Excel, CSV y reparto |
 | `test_backups.py` | Copias, retención, restauración, R2 simulado y consola |
 | `test_cierre.py`, `test_models.py`, `test_migraciones.py` | Regla de cierre, restricciones y que migraciones y modelos coincidan |

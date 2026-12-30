@@ -92,7 +92,7 @@ Aplicación web privada (no pública, sin datos personales sensibles) para que l
 ## 8. Modelo de datos preliminar
 
 - `empresa` (id, nombre, direccion, horario_entrega, token_invitacion, activa)
-- `usuario_interno` (id, usuario, password_hash, rol: `tasty` | `admin_empresa`, empresa_id nullable)
+- `usuario_interno` (id, usuario, password_hash, rol: `tasty` | `admin_empresa`, empresa_id nullable, sesion_version)
 - `empleado` (id, empresa_id, nombre, token_acceso, activo)
 - `plato` (id, nombre, tipo, proteina, descripcion, lleva_guarnicion, guarnicion_default_id nullable, activo)
 - `guarnicion` (id, nombre, tipo, activa)
@@ -130,7 +130,9 @@ Parte del catálogo sale de `menu_tasty.xlsx` (hojas *Platos completos* y *Guarn
 - El navegador recuerda al empleado con una cookie `HttpOnly` y `SameSite=Lax` (y `Secure` en producción) durante 365 días.
 - Tasty y los admins de empresa usan JWT con vencimiento de 12 h. Las contraseñas se guardan con Argon2.
 - El primer usuario de Tasty se crea por consola (`python -m app.cli crear-usuario-tasty`).
-- Pendiente para más adelante: limitar intentos de login (hoy Argon2 ya hace costoso el ataque por fuerza bruta, pero no hay bloqueo).
+- Límite de intentos: 5 contraseñas mal seguidas con el mismo usuario desde la misma conexión, o 20 desde la misma conexión con cualquier usuario, obligan a esperar 15 minutos desde el último error. Los errores dejan de contar a los 15 minutos. Se limita la conexión y no el usuario, para que nadie pueda dejar afuera a otra persona desde otro lado escribiendo mal su contraseña. Restablecer la contraseña no acorta la espera. "Cambiar mi contraseña" también se frena después de 5 errores en la contraseña actual, con una cuenta aparte.
+- Las contraseñas se verifican de a una, porque Argon2 usa mucha memoria a propósito. Si se juntan muchos ingresos, algunos reciben "Probá de nuevo en unos segundos", que no cuenta como error.
+- Cambiar o restablecer una contraseña cierra las sesiones abiertas de ese usuario. Quien usa "Cambiar mi contraseña" sigue adentro en ese navegador; si Tasty restablece la propia desde Usuarios, tiene que volver a entrar.
 
 ## 10c. Decisiones de la Etapa 4 (frontend)
 

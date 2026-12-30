@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Index,
+    Integer,
     String,
     Table,
     Time,
@@ -90,6 +91,8 @@ class UsuarioInterno(Base):
     rol: Mapped[Rol] = mapped_column(_enum(Rol))
     empresa_id: Mapped[int | None] = mapped_column(ForeignKey("empresa.id"))
     activo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Va en el token de sesión. Sumarle 1 cierra todas las sesiones abiertas del usuario.
+    sesion_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     empresa: Mapped[Empresa | None] = relationship()
 

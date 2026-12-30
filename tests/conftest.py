@@ -6,6 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 
+from app import intentos
 from app.db import get_db
 from app.deps import get_ahora
 from app.main import app
@@ -17,6 +18,14 @@ AHORA_INICIAL = datetime(2026, 12, 10, 12, 0)
 
 PASSWORD_PRUEBA = "clave-de-prueba"
 HASH_PRUEBA = hashear_password(PASSWORD_PRUEBA)  # una vez: Argon2 es lento a propósito
+
+
+@pytest.fixture(autouse=True)
+def intentos_en_cero():
+    """Los contadores de login viven en memoria: que un test no deje bloqueado al siguiente."""
+    intentos.reiniciar()
+    yield
+    intentos.reiniciar()
 
 
 @pytest.fixture
